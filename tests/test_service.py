@@ -54,6 +54,26 @@ async def test_the_add_on_connects_reads_and_starts_an_update(
     assert (tmp_path / "queue.json").exists()
 
 
+async def test_without_mqtt_the_queue_still_runs(
+    home: FakeHome,
+    aiohttp_server: Server,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    light = home.matter("Window Sensor")
+    core = FakeCore(home)
+    core.mqtt = False
+    server = await aiohttp_server(core.app())
+    monkeypatch.setattr(service, "TICK", 0.01)
+    monkeypatch.setattr(service.asyncio, "sleep", stop)
+
+    with pytest.raises(Stop):
+        await service.run(options(server, tmp_path))
+
+    installs = [c for c in core.received if c["type"] == "call_service"]
+    assert [c["target"]["entity_id"] for c in installs] == [light]
+
+
 async def test_an_unreachable_home_assistant_is_tried_again(
     aiohttp_server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -89,9 +89,11 @@ class HomeAssistantApi:
 
     async def call(self, message: Message) -> Any:
         """Send one command and wait for its answer, however long it takes."""
+        return await self._request(next(self._ids), message)
+
+    async def _request(self, message_id: int, message: Message) -> Any:
         if self.closed.is_set():
             raise ConnectionLost("the websocket closed")
-        message_id = next(self._ids)
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         self._waiting[message_id] = future
         try:
@@ -105,14 +107,29 @@ class HomeAssistantApi:
         self, event_type: str, listener: Callable[[Message], None]
     ) -> None:
         """Have listener called with every event of this type."""
+        await self._subscribe(
+            {"type": "subscribe_events", "event_type": event_type}, listener
+        )
+
+    async def subscribe_mqtt(
+        self, topic: str, listener: Callable[[Message], None]
+    ) -> None:
+        """Have listener called with every MQTT message on topic.
+
+        Refused when Home Assistant has no MQTT integration.
+        """
+        await self._subscribe({"type": "mqtt/subscribe", "topic": topic}, listener)
+
+    async def _subscribe(
+        self, message: Message, listener: Callable[[Message], None]
+    ) -> None:
         message_id = next(self._ids)
         self._listeners[message_id] = listener
-        future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        self._waiting[message_id] = future
-        await self._ws.send_json(
-            {"id": message_id, "type": "subscribe_events", "event_type": event_type}
-        )
-        await future
+        try:
+            await self._request(message_id, message)
+        except Refused, ConnectionLost:
+            del self._listeners[message_id]
+            raise
 
     async def entities(self) -> list[Message]:
         """Return the entity registry."""

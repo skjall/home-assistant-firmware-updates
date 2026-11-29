@@ -91,11 +91,51 @@ class Inventory:
         entity = self.entities.get(entity_id)
         if entity is None or not entity_id.startswith("update."):
             return None
-        device = self.devices.get(str(entity.get("device_id")))
+        device = self._device(entity_id)
         for network in NETWORKS.values():
             if network.matches(entity, device):
                 return network.protocol
         return None
+
+    def _device(self, entity_id: str) -> Entry | None:
+        return self.devices.get(str(self.entities[entity_id].get("device_id")))
+
+    def update_entity_named(self, protocol: Protocol, device_name: str) -> str | None:
+        """Return the update entity of the device its bridge calls device_name.
+
+        A bridge knows a device by the name it gave it, which is the device's
+        name in Home Assistant before the user renames it there.
+        """
+        for target in self.targets():
+            device = self._device(target.entity_id)
+            if (
+                target.protocol is protocol
+                and device is not None
+                and device.get("name") == device_name
+            ):
+                return target.entity_id
+        return None
+
+    def update_entities_behind(self, identifier: str) -> list[str]:
+        """Return the update entities of every device connected through a bridge.
+
+        The bridge is the device carrying identifier; its devices name it as
+        the device they are connected via.
+        """
+        bridges = {
+            device_id
+            for device_id, device in self.devices.items()
+            if any(
+                len(pair) == 2 and pair[1] == identifier
+                for pair in device.get("identifiers") or ()
+            )
+        }
+        found: list[str] = []
+        for target in self.targets():
+            device = self._device(target.entity_id)
+            if device is not None and device.get("via_device_id") in bridges:
+                found.append(target.entity_id)
+        return found
 
     def targets(self) -> list[Target]:
         """Return every Zigbee and Matter update entity in the registry."""
@@ -127,7 +167,7 @@ class Inventory:
 
     def _name(self, entity_id: str, attributes: Mapping[str, Any]) -> str:
         """Return the name the user gave the device, else the one it came with."""
-        device = self.devices.get(str(self.entities[entity_id].get("device_id")))
+        device = self._device(entity_id)
         if device:
             name = device.get("name_by_user") or device.get("name")
             if name:

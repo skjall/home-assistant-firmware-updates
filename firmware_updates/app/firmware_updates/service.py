@@ -14,6 +14,7 @@ from .config import Options
 from .engine import Engine
 from .homeassistant import ConnectionLost, HomeAssistantApi, Refused, connect
 from .store import Store
+from .zigbee2mqtt import TOPICS, Zigbee2Mqtt
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,6 +41,14 @@ async def follow(api: HomeAssistantApi, engine: Engine) -> None:
     await api.subscribe("state_changed", engine.on_state_changed)
     for registry in ("entity_registry_updated", "device_registry_updated"):
         await api.subscribe(registry, registry_changed)
+    bridges = Zigbee2Mqtt(engine)
+    try:
+        for topic in TOPICS:
+            await api.subscribe_mqtt(topic, bridges.handle)
+    except Refused as err:
+        # Without MQTT there is no Zigbee2MQTT; the states still tell
+        # everything, only later.
+        _LOGGER.info("Not listening to Zigbee2MQTT: %s", err)
 
     engine.attach(api)
     reload.set()

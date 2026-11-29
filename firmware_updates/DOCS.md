@@ -28,8 +28,10 @@ you could from the device page, and then tries once more.
 4. If an update does not finish, the device is tried again later: after 15
    minutes, then after 1, 4 and 16 hours. After five attempts it stops and
    waits until its manufacturer offers newer firmware.
-5. While Zigbee2MQTT, the Matter Server or Home Assistant restarts, nothing
-   is decided: the queue carries on once they are back.
+5. If Zigbee2MQTT, the Matter Server or Home Assistant restarts while an
+   update runs, the add-on follows the device until it reports back; an
+   update that was lost is tried again later, like any other that did not
+   finish. Every other device keeps its place and its attempts.
 
 An update you start yourself in Home Assistant counts as well: while it runs,
 the add-on starts nothing else on that network.

@@ -17,6 +17,8 @@ class FakeCore:
         self.received: list[dict[str, Any]] = []
         #: Close the connection once an update was started.
         self.close_after_install = True
+        #: Whether Home Assistant has the MQTT integration.
+        self.mqtt = True
 
     def app(self) -> web.Application:
         app = web.Application()
@@ -55,6 +57,16 @@ class FakeCore:
             result = self.home.devices
         elif kind == "get_states":
             result = list(self.home.states.values())
+        elif kind == "mqtt/subscribe" and not self.mqtt:
+            await ws.send_json(
+                {
+                    "id": command["id"],
+                    "type": "result",
+                    "success": False,
+                    "error": {"code": "unknown_command", "message": "Unknown command."},
+                }
+            )
+            return True
         elif kind == "call_service":
             entity_id = command["target"]["entity_id"]
             if entity_id.endswith("refused"):

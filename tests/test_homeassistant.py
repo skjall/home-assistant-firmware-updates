@@ -34,6 +34,9 @@ async def test_registries_states_and_actions(
     events: list[dict[str, Any]] = []
     async with aiohttp.ClientSession() as session, connect(session, url, TOKEN) as api:
         await api.subscribe("state_changed", events.append)
+        fake.mqtt = False
+        with pytest.raises(Refused, match="Unknown command"):
+            await api.subscribe_mqtt("+/bridge/state", events.append)
         assert await api.entities() == home.entities
         assert await api.devices() == home.devices
         assert [state["entity_id"] for state in await api.states()] == [light]
@@ -44,7 +47,7 @@ async def test_registries_states_and_actions(
 
     assert events == [{"data": {"entity_id": "sensor.outside", "new_state": None}}]
     assert fake.received[-2] == {
-        "id": 6,
+        "id": 7,
         "type": "matter/interview_node",
         "device_id": "device_1",
     }

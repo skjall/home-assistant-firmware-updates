@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -73,11 +73,41 @@ class Engine:
         if entity_id.split(".", 1)[0] in ("update", *IN_USE):
             self.wake.set()
 
+    def report_failure(self, entity_id: str, detail: str) -> None:
+        """Settle the running update a bridge says has failed.
+
+        The bridge answers only after Home Assistant accepted the request, so
+        without progress the transfer never began.
+        """
+        target = self._targets().get(entity_id)
+        if target is not None:
+            self._settle_failed(target, Outcome.DID_NOT_START, detail)
+
+    def report_interrupted(self, entity_ids: Iterable[str], detail: str) -> None:
+        """End the running updates of these entities: their bridge went away."""
+        targets = self._targets()
+        for entity_id in entity_ids:
+            if entity_id in targets:
+                self._settle_failed(targets[entity_id], Outcome.INTERRUPTED, detail)
+
+    def _settle_failed(self, target: Target, unstarted: Outcome, detail: str) -> None:
+        """Count a running attempt as failed; unstarted if it never progressed."""
+        record = self.store.records.get(target.entity_id)
+        if record is None or not record.running:
+            return
+        outcome = Outcome.INTERRUPTED if record.progressed else unstarted
+        self._fail(record, target, outcome, detail, self._clock())
+        self.store.save()
+        self.wake.set()
+
+    def _targets(self) -> dict[str, Target]:
+        return {target.entity_id: target for target in self.inventory.targets()}
+
     async def step(self) -> None:
         """Settle what ended, then start what may start."""
         now = self._clock()
         changed = False
-        targets = {target.entity_id: target for target in self.inventory.targets()}
+        targets = self._targets()
 
         for record in list(self.store.records.values()):
             changed |= self._follow(record, targets.get(record.entity_id), now)
@@ -179,11 +209,7 @@ class Engine:
                 await actions.interview(target.device_id)
                 await actions.install(target.entity_id)
         except Refused as err:
-            record = self.store.records.get(target.entity_id)
-            if record is not None and record.running:
-                outcome = Outcome.INTERRUPTED if record.progressed else Outcome.REFUSED
-                self._fail(record, target, outcome, str(err), self._clock())
-                self.store.save()
+            self._settle_failed(target, Outcome.REFUSED, str(err))
         except ConnectionLost:
             # The answer is lost, not the update: the state decides from here.
             pass
