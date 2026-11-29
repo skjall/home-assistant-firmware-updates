@@ -51,14 +51,23 @@ def test_every_option_is_read(tmp_path: Path) -> None:
     assert options.port == 8100
 
 
+def scalar(raw: str) -> object:
+    """Read one YAML scalar as release-please and people write it: quoted or not."""
+    value = raw.strip()
+    if value[:1] in ("'", '"'):
+        return value[1:-1]
+    try:
+        return json.loads(value)
+    except ValueError:
+        return value
+
+
 def test_the_defaults_are_the_ones_the_supervisor_writes(tmp_path: Path) -> None:
     """config.yaml is what users get; the dataclass must not drift from it."""
     lines = (Path(__file__).parent.parent / "firmware_updates/config.yaml").read_text()
     block = lines.split("\noptions:\n", 1)[1].split("\nschema:", 1)[0]
     written = {
-        key.strip(): json.loads(value)
-        if value.strip()[0] in '"0123456789'
-        else value.strip()
+        key.strip(): scalar(value)
         for key, value in (line.split(":", 1) for line in block.splitlines())
     }
     path = tmp_path / "options.json"
