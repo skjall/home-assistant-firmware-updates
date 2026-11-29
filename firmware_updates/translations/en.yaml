@@ -10,10 +10,10 @@ configuration:
     description: "The time (HH:MM) after which no new update starts. It may be earlier than the start time, for a window across midnight; the same time as the start means the whole day."
   devices_in_use:
     name: "Devices in use"
-    description: "Devices that measure their power are in use above the load below, others while on, moving or playing. \"wait\" postpones their update, \"update\" does not."
+    description: "Devices that measure their power are in use above the load below; lights, covers and players while on, moving or playing. \"wait\" postpones their update, \"update\" does not."
   in_use_load:
     name: "Load for in use (W)"
-    description: "From this power draw a device counts as in use. Standby stays below it."
+    description: "Above this power draw a device counts as in use; it is free again after 15 minutes at or below it. Standby stays below. 0: any load."
   zigbee_concurrency:
     name: "Zigbee updates at once"
     description: "How many Zigbee devices are updated at the same time. Every update slows the whole Zigbee network down; 1 is the safe choice, 0 updates no Zigbee device."

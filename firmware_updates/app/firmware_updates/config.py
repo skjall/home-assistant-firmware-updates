@@ -43,8 +43,8 @@ class Options:
     window_start: time = time(1, 0)
     window_end: time = time(6, 0)
     devices_in_use: InUse = InUse.WAIT
-    #: The load, in watts, from which a device that measures its power is in
-    #: use. Standby stays below it; a running appliance does not.
+    #: The load, in watts, above which a device that measures its power is in
+    #: use. Standby stays at or below it; a running appliance does not.
     in_use_load: float = 5.0
     concurrency: dict[Protocol, int] = field(
         default_factory=lambda: dict.fromkeys(Protocol, 1)

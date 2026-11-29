@@ -198,7 +198,9 @@ async def test_a_transfer_that_stops_halfway_is_interrupted(
     await queue.step()
     assert queue.outcomes() == []
 
-    queue.clock.advance(seconds=policy.STALL_GRACE.total_seconds() + 1)
+    queue.clock.advance(
+        seconds=NETWORKS[Protocol.ZIGBEE].stall_grace.total_seconds() + 1
+    )
     await queue.step()
 
     assert queue.outcomes() == ["interrupted"]
@@ -468,3 +470,88 @@ async def test_a_state_change_reaches_the_inventory_and_wakes_the_queue(
     queue.engine.on_state_changed({"data": {"entity_id": light, "new_state": None}})
     assert queue.engine.wake.is_set()
     assert light not in queue.engine.inventory.states
+
+
+def laundry(home: FakeHome) -> str:
+    """A plug feeding a washing machine; its switch is on either way."""
+    plug = home.zigbee("Laundry Plug")
+    device_id = home.device_of(plug)
+    home.entity("switch.laundry_plug", "mqtt", device_id)
+    home.entity("sensor.laundry_plug_power", "mqtt", device_id)
+    home.set("switch.laundry_plug", "on")
+    return plug
+
+
+def draw(home: FakeHome, watts: str) -> None:
+    home.set(
+        "sensor.laundry_plug_power",
+        watts,
+        device_class="power",
+        unit_of_measurement="W",
+    )
+
+
+async def test_a_plug_in_standby_is_updated_once_it_stayed_quiet(
+    home: FakeHome, queue: Queue
+) -> None:
+    plug = laundry(home)
+    draw(home, "0.6")
+
+    await queue.step()
+    assert home.installs == []
+
+    queue.clock.advance(seconds=policy.LOAD_QUIET.total_seconds() + 1)
+    await queue.step()
+    assert home.installs == [plug]
+
+
+async def test_a_pause_in_a_washing_programme_is_not_its_end(
+    home: FakeHome, queue: Queue
+) -> None:
+    plug = laundry(home)
+    draw(home, "1850")
+    queue.clock.advance(minutes=30)
+    await queue.step()
+
+    draw(home, "2")
+    queue.clock.advance(minutes=10)
+    await queue.step()
+    assert home.installs == []
+
+    queue.clock.advance(minutes=6)
+    await queue.step()
+    assert home.installs == [plug]
+
+
+async def test_a_dimmed_light_is_in_use_whatever_it_draws(
+    home: FakeHome, queue: Queue
+) -> None:
+    lamp = home.zigbee("Desk Lamp")
+    device_id = home.device_of(lamp)
+    home.entity("light.desk_lamp", "mqtt", device_id)
+    home.set("light.desk_lamp", "on")
+    home.entity("sensor.desk_lamp_power", "mqtt", device_id)
+    home.set(
+        "sensor.desk_lamp_power", "3", device_class="power", unit_of_measurement="W"
+    )
+    queue.clock.advance(hours=1)
+
+    await queue.step()
+
+    assert home.installs == []
+
+
+async def test_a_power_reading_wakes_the_queue(home: FakeHome, queue: Queue) -> None:
+    laundry(home)
+    draw(home, "0.5")
+    queue.engine.inventory = home.inventory()
+    queue.engine.on_state_changed(
+        {
+            "data": {
+                "entity_id": "sensor.laundry_plug_power",
+                "new_state": home.states["sensor.laundry_plug_power"],
+            }
+        }
+    )
+
+    assert queue.engine.wake.is_set()

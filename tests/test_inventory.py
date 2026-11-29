@@ -63,14 +63,14 @@ def test_in_use_looks_at_every_part_of_the_device(home: FakeHome) -> None:
     home.set("cover.bedroom_blind", "open")
     inventory = home.inventory()
 
-    assert not inventory.in_use(device_id, 5)
-    assert not inventory.in_use(None, 5)
+    assert not inventory.active(device_id, switches=True)
+    assert not inventory.active(None, switches=True)
 
     inventory.set_state("cover.bedroom_blind", {"state": "closing"})
-    assert inventory.in_use(device_id, 5)
+    assert inventory.active(device_id, switches=True)
 
     home.entities[-2]["disabled_by"] = "user"
-    assert not inventory.in_use(device_id, 5)
+    assert not inventory.active(device_id, switches=True)
 
 
 def power(home: FakeHome, device_id: str, value: str, unit: str = "W") -> None:
@@ -83,35 +83,35 @@ def power(home: FakeHome, device_id: str, value: str, unit: str = "W") -> None:
     )
 
 
-def test_a_plug_is_in_use_by_its_load_not_its_switch(home: FakeHome) -> None:
+def test_a_plug_reports_its_load_and_its_switch_separately(home: FakeHome) -> None:
     """A washing machine on the plug: the switch is on either way."""
     plug = home.zigbee("Laundry Plug")
     device_id = home.device_of(plug)
     home.entity("switch.laundry_plug", "mqtt", device_id)
     home.set("switch.laundry_plug", "on")
-
-    power(home, device_id, "0.6")
-    assert not home.inventory().in_use(device_id, 5)
-
-    power(home, device_id, "1850")
-    assert home.inventory().in_use(device_id, 5)
-
     power(home, device_id, "0.4", unit="kW")
-    assert home.inventory().in_use(device_id, 5)
+    inventory = home.inventory()
+
+    assert inventory.load(device_id) == 400
+    assert inventory.active(device_id, switches=True)
+    assert not inventory.active(device_id, switches=False)
+    assert inventory.bears_on_use("sensor.plug_power")
+    assert inventory.bears_on_use("switch.laundry_plug")
+    assert not inventory.load(None)
 
 
-def test_without_a_reading_the_switch_decides(home: FakeHome) -> None:
+def test_readings_that_are_not_power_are_not_a_load(home: FakeHome) -> None:
     plug = home.zigbee("Laundry Plug")
     device_id = home.device_of(plug)
-    home.entity("switch.laundry_plug", "mqtt", device_id)
-    home.set("switch.laundry_plug", "on")
-
     power(home, device_id, "unavailable")
-    assert home.inventory().in_use(device_id, 5)
-
     home.entity("sensor.plug_energy", "mqtt", device_id)
     home.set(
         "sensor.plug_energy", "12.5", device_class="energy", unit_of_measurement="kWh"
     )
+    inventory = home.inventory()
+
+    assert inventory.load(device_id) is None
+    assert not inventory.bears_on_use("sensor.plug_energy")
+
     power(home, device_id, "3", unit="dBm")
-    assert home.inventory().in_use(device_id, 5)
+    assert home.inventory().load(device_id) is None

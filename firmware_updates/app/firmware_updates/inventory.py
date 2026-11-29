@@ -188,35 +188,52 @@ class Inventory:
                 return str(name)
         return str(attributes.get("friendly_name") or entity_id)
 
-    def in_use(self, device_id: str | None, load_watts: float) -> bool:
-        """Whether the device is being used right now.
-
-        A device that measures its power decides by the load: a plug that is
-        switched on but idles in standby can restart, one that feeds a
-        running washing machine cannot. Without a reading, the states decide.
+    def _parts(self, device_id: str) -> list[str]:
+        """Return the entities that show how the device is used.
 
         Settings and diagnostics (a child lock, an indicator LED) are
         switches as well, but one that is on says nothing about use; neither
         does a disabled entity.
         """
-        if device_id is None:
-            return False
-        parts = [
+        return [
             entity_id
             for entity_id, entity in self.entities.items()
             if entity.get("device_id") == device_id
             and not entity.get("entity_category")
             and not entity.get("disabled_by")
         ]
-        loads = [watts for e in parts if (watts := self._watts(e)) is not None]
-        if loads:
-            return max(loads) >= load_watts
-        for entity_id in parts:
-            busy = IN_USE.get(entity_id.split(".", 1)[0])
+
+    def load(self, device_id: str | None) -> float | None:
+        """Return the highest power the device reports, in watts, if it does."""
+        if device_id is None:
+            return None
+        loads = [w for e in self._parts(device_id) if (w := self._watts(e)) is not None]
+        return max(loads) if loads else None
+
+    def active(self, device_id: str | None, *, switches: bool) -> bool:
+        """Whether a light is on, a cover moves, a player plays, or a switch is on.
+
+        A switch says nothing for a plug that measures its load: it is on
+        whether the appliance behind it runs or idles. So the caller leaves
+        switches out when the load is known.
+        """
+        if device_id is None:
+            return False
+        for entity_id in self._parts(device_id):
+            domain = entity_id.split(".", 1)[0]
+            busy = IN_USE.get(domain)
+            if not busy or (domain == "switch" and not switches):
+                continue
             state = self.states.get(entity_id)
-            if busy and state is not None and state.get("state") in busy:
+            if state is not None and state.get("state") in busy:
                 return True
         return False
+
+    def bears_on_use(self, entity_id: str) -> bool:
+        """Whether a change of this entity can change whether a device is used."""
+        return (
+            entity_id.split(".", 1)[0] in IN_USE or self._watts(entity_id) is not None
+        )
 
     def _watts(self, entity_id: str) -> float | None:
         """Return what a power sensor reads, in watts; None if it is not one."""

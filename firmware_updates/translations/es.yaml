@@ -10,10 +10,10 @@ configuration:
     description: "La hora (HH:MM) después de la cual no empieza ninguna actualización nueva. Puede ser anterior a la de inicio, para un intervalo que cruza la medianoche; la misma hora que el inicio significa todo el día."
   devices_in_use:
     name: "Dispositivos en uso"
-    description: "Los dispositivos que miden su consumo están en uso por encima de la carga de abajo; los demás mientras están encendidos, en movimiento o reproduciendo. «wait» aplaza su actualización, «update» no."
+    description: "Los dispositivos que miden su consumo están en uso por encima de la carga de abajo; luces, persianas y reproductores mientras están encendidos, en movimiento o reproduciendo. «wait» aplaza su actualización, «update» no."
   in_use_load:
     name: "Carga para «en uso» (W)"
-    description: "A partir de este consumo un dispositivo cuenta como en uso. El modo de espera queda por debajo."
+    description: "Por encima de este consumo un dispositivo cuenta como en uso; queda libre tras 15 minutos por debajo. El modo de espera queda por debajo. 0: cualquier carga."
   zigbee_concurrency:
     name: "Actualizaciones Zigbee a la vez"
     description: "Cuántos dispositivos Zigbee se actualizan al mismo tiempo. Cada actualización ralentiza toda la red Zigbee; 1 es la opción segura, 0 no actualiza ningún dispositivo Zigbee."
