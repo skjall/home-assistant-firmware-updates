@@ -63,11 +63,55 @@ def test_in_use_looks_at_every_part_of_the_device(home: FakeHome) -> None:
     home.set("cover.bedroom_blind", "open")
     inventory = home.inventory()
 
-    assert not inventory.in_use(device_id)
-    assert not inventory.in_use(None)
+    assert not inventory.in_use(device_id, 5)
+    assert not inventory.in_use(None, 5)
 
     inventory.set_state("cover.bedroom_blind", {"state": "closing"})
-    assert inventory.in_use(device_id)
+    assert inventory.in_use(device_id, 5)
 
     home.entities[-2]["disabled_by"] = "user"
-    assert not inventory.in_use(device_id)
+    assert not inventory.in_use(device_id, 5)
+
+
+def power(home: FakeHome, device_id: str, value: str, unit: str = "W") -> None:
+    home.entity("sensor.plug_power", "mqtt", device_id)
+    home.set(
+        "sensor.plug_power",
+        value,
+        device_class="power",
+        unit_of_measurement=unit,
+    )
+
+
+def test_a_plug_is_in_use_by_its_load_not_its_switch(home: FakeHome) -> None:
+    """A washing machine on the plug: the switch is on either way."""
+    plug = home.zigbee("Laundry Plug")
+    device_id = home.device_of(plug)
+    home.entity("switch.laundry_plug", "mqtt", device_id)
+    home.set("switch.laundry_plug", "on")
+
+    power(home, device_id, "0.6")
+    assert not home.inventory().in_use(device_id, 5)
+
+    power(home, device_id, "1850")
+    assert home.inventory().in_use(device_id, 5)
+
+    power(home, device_id, "0.4", unit="kW")
+    assert home.inventory().in_use(device_id, 5)
+
+
+def test_without_a_reading_the_switch_decides(home: FakeHome) -> None:
+    plug = home.zigbee("Laundry Plug")
+    device_id = home.device_of(plug)
+    home.entity("switch.laundry_plug", "mqtt", device_id)
+    home.set("switch.laundry_plug", "on")
+
+    power(home, device_id, "unavailable")
+    assert home.inventory().in_use(device_id, 5)
+
+    home.entity("sensor.plug_energy", "mqtt", device_id)
+    home.set(
+        "sensor.plug_energy", "12.5", device_class="energy", unit_of_measurement="kWh"
+    )
+    power(home, device_id, "3", unit="dBm")
+    assert home.inventory().in_use(device_id, 5)

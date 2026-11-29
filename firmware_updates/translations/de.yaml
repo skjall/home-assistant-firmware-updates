@@ -10,7 +10,10 @@ configuration:
     description: "Die Uhrzeit (HH:MM), nach der kein neues Update mehr startet. Sie darf vor der Startzeit liegen, für ein Zeitfenster über Mitternacht; dieselbe Uhrzeit wie der Start bedeutet den ganzen Tag."
   devices_in_use:
     name: "Geräte in Benutzung"
-    description: "Ein Gerät startet am Ende seines Updates neu, eine eingeschaltete Lampe geht also kurz aus. „wait“ verschiebt das Update, bis das Gerät nicht mehr benutzt wird; „update“ wartet nicht."
+    description: "Geräte mit Leistungsmessung gelten ab der Last unten als benutzt, andere, solange sie an sind, fahren oder spielen. „wait“ verschiebt ihr Update, „update“ nicht."
+  in_use_load:
+    name: "Last für „in Benutzung“ (W)"
+    description: "Ab dieser Leistung gilt ein Gerät als benutzt. Standby liegt darunter."
   zigbee_concurrency:
     name: "Zigbee-Updates gleichzeitig"
     description: "Wie viele Zigbee-Geräte gleichzeitig aktualisiert werden. Jedes Update bremst das ganze Zigbee-Netz; 1 ist die sichere Wahl, 0 aktualisiert kein Zigbee-Gerät."

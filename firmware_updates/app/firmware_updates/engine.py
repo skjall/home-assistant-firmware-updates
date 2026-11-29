@@ -83,7 +83,9 @@ class Engine:
             self.store.records,
             self.options,
             now,
-            self.inventory.in_use,
+            lambda device_id: self.inventory.in_use(
+                device_id, self.options.in_use_load
+            ),
         )
 
     def on_state_changed(self, event: dict[str, Any]) -> None:

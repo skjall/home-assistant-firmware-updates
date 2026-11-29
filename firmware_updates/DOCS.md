@@ -23,8 +23,10 @@ you could from the device page, and then tries once more.
 2. Inside the time window, the next device starts as soon as its network has
    room (see the options below). An update that has begun is always finished,
    even after the window ends.
-3. If the device is in use - a light is on, a blind is moving, a speaker is
-   playing - it waits, without losing its turn.
+3. If the device is in use, it waits without losing its turn. A device that
+   measures its power is in use from the load set below: a plug feeding a
+   running washing machine waits, one in standby does not. Other devices are
+   in use while a light is on, a blind is moving or a speaker is playing.
 4. If an update does not finish, the device is tried again later: after 15
    minutes, then after 1, 4 and 16 hours. After five attempts it stops and
    waits until its manufacturer offers newer firmware.
@@ -64,6 +66,7 @@ about a failed update is under **Details**.
 | Start time | `01:00` | From when updates may start. |
 | End time | `06:00` | After when no new update starts. Earlier than the start time means a window across midnight; the same as the start means the whole day. |
 | Devices in use | `wait` | `wait` postpones the update of a device that is in use; `update` does not wait. |
+| Load for in use (W) | `5` | From this power draw a device that measures its power counts as in use. |
 | Zigbee updates at once | `1` | How many Zigbee devices update at the same time. Every update slows the whole Zigbee network, so 1 is the safe choice; 0 updates no Zigbee device. |
 | Matter updates at once | `1` | The same for Matter devices. |
 
