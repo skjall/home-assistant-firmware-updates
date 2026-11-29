@@ -25,4 +25,3 @@ def test_every_reason_and_outcome_has_its_words(path: Path) -> None:
         for key in keys:
             entry = words[prefix][str(key)]
             assert entry["status"], f"{path.name}: {prefix}.{key}.status"
-            assert entry["text"], f"{path.name}: {prefix}.{key}.text"

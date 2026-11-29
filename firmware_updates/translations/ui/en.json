@@ -1,103 +1,86 @@
 {
   "hero": {
     "connecting": "Waiting for Home Assistant",
-    "running": "Updating {name}",
-    "running_many": "Updating {count} devices",
-    "waiting": "{count} update waiting | {count} updates waiting",
-    "up_to_date": "All devices are up to date",
-    "window": "Updates run from {start} to {end}",
-    "always": "Updates run at any time",
-    "also_waiting": "{count} more waiting | {count} more waiting",
+    "running": "{count} active",
+    "waiting": "{count} in the queue",
+    "up_to_date": "All up to date",
+    "window": "Window {start}–{end}",
+    "always": "Window: always",
     "offline": "No connection to the add-on"
   },
   "section": {
-    "running": "Updating now",
-    "waiting": "Waiting",
-    "history": "What happened"
+    "running": "Active",
+    "waiting": "Queue",
+    "history": "History"
   },
   "network": {
     "zigbee": "Zigbee",
     "matter": "Matter"
   },
   "running": {
-    "status": "Updating",
-    "text": "From version {from} to {to}. The device keeps working and restarts briefly at the end.",
-    "by_hand": "Someone started it by hand in Home Assistant.",
     "since": "since {time}",
     "percent": "{percent}%"
   },
   "wait": {
-    "none": "Nothing is waiting.",
+    "none": "No updates waiting",
     "starts": {
-      "status": "Starts now",
-      "text": "It is next in line."
+      "status": "Starting"
     },
     "outside_window": {
-      "status": "Waits until {time}",
-      "text": "Updates only start between {start} and {end}."
+      "status": "Outside the time window",
+      "at": "Window from {time}"
     },
     "in_use": {
-      "status": "Waits while it is in use",
-      "text": "The device restarts at the end of its update, so it waits until nobody is using it. You do not need to switch it off for that."
+      "status": "In use"
     },
     "network_busy": {
-      "status": "Waits for its turn",
-      "text": "Another {network} device is being updated right now. This one follows as soon as there is room, so the network is not overloaded."
+      "status": "Network busy"
     },
     "retry": {
-      "status": "Next try: {time}",
-      "text": "The last try did not finish. It is tried again by itself; there is nothing you need to do."
+      "status": "Next try",
+      "at": "Next try {time}"
     },
     "gave_up": {
-      "status": "Waits for newer firmware",
-      "text": "The update failed {count} times. The device keeps its current firmware; once the manufacturer offers a newer one, it is tried again.",
-      "fix": "If you want it sooner: make sure the device has power or fresh batteries and is not far from your other devices, then start the update yourself on its device page in Home Assistant (tap its name)."
+      "status": "Paused until new firmware",
+      "fix": "Sooner: check power or batteries and distance, then start the update by hand on the device page."
     },
     "unavailable": {
       "status": "Not reachable",
-      "text": "Home Assistant cannot reach the device right now. Its update starts once it is back.",
-      "fix": "If it stays away, check its power or batteries."
+      "fix": "Check power or batteries."
     },
     "disabled": {
-      "status": "Updates switched off",
-      "text": "Updates for {network} devices are switched off in the settings of Firmware Updates.",
-      "fix": "To update it, open the settings of Firmware Updates in Home Assistant and change “{network} updates at once” from 0 to 1."
+      "status": "Disabled (limit 0)",
+      "fix": "Set “{network} updates at once” to 1 in the add-on options."
     }
   },
   "outcome": {
-    "none": "Nothing has happened yet.",
-    "tried_again": "It will be tried again by itself.",
+    "none": "No entries yet",
     "done": {
-      "status": "Updated",
-      "text": "Now on version {to} (was {from})."
+      "status": "Updated"
     },
     "interrupted": {
-      "status": "Interrupted",
-      "text": "The update stopped before it was finished. The device keeps working with its old firmware."
+      "status": "Aborted"
     },
     "did_not_start": {
-      "status": "Did not start",
-      "text": "The device did not respond to the update. It keeps working as before."
+      "status": "Not started"
     },
     "refused": {
-      "status": "Not started",
-      "text": "Home Assistant did not start the update. The device keeps working as before."
+      "status": "Rejected"
     },
     "gave_up": {
-      "status": "Paused until newer firmware",
-      "text": "The update failed {count} times in a row, so the add-on stops trying for now. It tries again once the manufacturer offers newer firmware."
+      "status": "Given up"
     }
   },
   "details": {
     "show": "Details",
     "hide": "Hide details",
     "entity": "Entity",
-    "progress": "Progress (%)",
     "attempt": "Attempt",
-    "attempts": "Attempts so far",
-    "versions": "Version",
+    "attempts": "Attempts",
     "reason": "Reason",
-    "message": "Message"
+    "message": "Message",
+    "started": "Started",
+    "by_hand": "by hand in Home Assistant"
   },
   "time": {
     "tomorrow": "tomorrow, {time}",

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import time
 from pathlib import Path
 from typing import Any
@@ -21,7 +21,7 @@ from typing import Any
 from aiohttp import web
 
 from .. import policy
-from ..config import Options
+from ..config import Options, Protocol
 from ..engine import Engine
 from ..inventory import Target
 from ..store import Event, Record, iso
@@ -130,6 +130,53 @@ def waiting(decision: policy.Decision, record: Record | None) -> dict[str, Any]:
     }
 
 
+def _weight(key: tuple[policy.Reason, Protocol | None]) -> tuple[int, int]:
+    """Order groups as plan() weighs their reasons, then by network."""
+    reason, network = key
+    return (
+        list(policy.Reason).index(reason),
+        list(Protocol).index(network) if network else -1,
+    )
+
+
+def groups(
+    decisions: list[policy.Decision], records: Mapping[str, Record]
+) -> list[dict[str, Any]]:
+    """Group the queue by reason, in the order plan() weighs them, oldest first.
+
+    What a whole group shares is said once at its head: the reason, and the
+    time when every update in it may start at the same moment, as all do when
+    the window is closed. A time that differs per device stays with the device.
+
+    A network set to no updates is a group of its own: the limit is set per
+    network, so is what to change.
+    """
+    by_key: dict[tuple[policy.Reason, Protocol | None], list[policy.Decision]] = {}
+    for decision in decisions:
+        network = (
+            decision.target.protocol
+            if decision.reason is policy.Reason.DISABLED
+            else None
+        )
+        by_key.setdefault((decision.reason, network), []).append(decision)
+    shown: list[dict[str, Any]] = []
+    for key in sorted(by_key, key=_weight):
+        members = by_key[key]
+        times = {decision.at for decision in members}
+        shown.append(
+            {
+                "reason": str(key[0]),
+                "network": str(key[1]) if key[1] else None,
+                "at": iso(times.pop()) if len(times) == 1 else None,
+                "devices": [
+                    waiting(decision, records.get(decision.target.entity_id))
+                    for decision in members
+                ],
+            }
+        )
+    return shown
+
+
 def happened(event: Event, target: Target | None) -> dict[str, Any]:
     """One finished attempt; named as the device is called today, if it still is."""
     return {
@@ -142,7 +189,6 @@ def happened(event: Event, target: Target | None) -> dict[str, Any]:
         "target": event.target,
         "attempt": event.attempt,
         "detail": event.detail,
-        "retried": event.retried,
     }
 
 
@@ -160,10 +206,7 @@ def queue_view(engine: Engine) -> dict[str, Any]:
             for entity_id, target in targets.items()
             if policy.running(target, records.get(entity_id))
         ],
-        "waiting": [
-            waiting(decision, records.get(decision.target.entity_id))
-            for decision in engine.plan(now)
-        ],
+        "waiting": groups(engine.plan(now), records),
         "history": [
             happened(event, targets.get(event.entity_id))
             for event in reversed(engine.store.history[-HISTORY_SHOWN:])

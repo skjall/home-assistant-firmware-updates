@@ -17,7 +17,7 @@ from typing import Any, Protocol
 from . import policy
 from .config import Options
 from .homeassistant import ConnectionLost, Refused
-from .inventory import IN_USE, Inventory, Target
+from .inventory import Inventory, Target
 from .protocols import NETWORKS
 from .store import Event, Outcome, Record, Store
 
@@ -55,6 +55,9 @@ class Engine:
         self._actions: Actions | None = None
         self._clock = clock
         self._calls: dict[str, asyncio.Task[None]] = {}
+        #: When each device last drew more than the in-use load.
+        self._loaded_at: dict[str, datetime] = {}
+        self._started = clock()
         self.wake = asyncio.Event()
         #: Whether the inventory is Home Assistant's current view; before the
         #: first read, or once the connection is lost, it says nothing.
@@ -83,7 +86,25 @@ class Engine:
             self.store.records,
             self.options,
             now,
-            self.inventory.in_use,
+            lambda device_id: self._in_use(device_id, now),
+        )
+
+    def _in_use(self, device_id: str | None, now: datetime) -> bool:
+        """Whether restarting the device now would interrupt its use.
+
+        A device that measures its load is free only once the load stayed at
+        or below the limit for a while; until a reading is seen above it,
+        the add-on's start counts as the last time it was.
+        """
+        load = self.inventory.load(device_id)
+        if load is None or device_id is None:
+            return self.inventory.active(device_id, switches=True)
+        if load > self.options.in_use_load:
+            self._loaded_at[device_id] = now
+        loaded_at = self._loaded_at.get(device_id, self._started)
+        return (
+            self.inventory.active(device_id, switches=False)
+            or now - loaded_at < policy.LOAD_QUIET
         )
 
     def on_state_changed(self, event: dict[str, Any]) -> None:
@@ -91,7 +112,7 @@ class Engine:
         data = event.get("data") or {}
         entity_id = str(data.get("entity_id"))
         self.inventory.set_state(entity_id, data.get("new_state"))
-        if entity_id.split(".", 1)[0] in ("update", *IN_USE):
+        if entity_id.startswith("update.") or self.inventory.bears_on_use(entity_id):
             self.wake.set()
 
     def report_failure(self, entity_id: str, detail: str) -> None:
@@ -190,8 +211,10 @@ class Engine:
                 return True
             return False
         if record.progressed:
-            self._fail(record, target, Outcome.INTERRUPTED, None, now)
-            return True
+            if quiet > NETWORKS[target.protocol].stall_grace:
+                self._fail(record, target, Outcome.INTERRUPTED, None, now)
+                return True
+            return False
         if quiet > NETWORKS[target.protocol].start_grace:
             self._fail(record, target, Outcome.DID_NOT_START, None, now)
             return True
@@ -251,15 +274,7 @@ class Engine:
         exhausted = policy.exhausted(record.attempts)
         if not exhausted:
             record.next_attempt = now + policy.backoff(record.attempts)
-        self._event(
-            record,
-            target,
-            outcome,
-            now,
-            record.attempts,
-            detail,
-            retried=not exhausted,
-        )
+        self._event(record, target, outcome, now, record.attempts, detail)
         if exhausted:
             record.gave_up = True
             self._event(record, target, Outcome.GAVE_UP, now, record.attempts)
@@ -279,7 +294,6 @@ class Engine:
         now: datetime,
         attempt: int,
         detail: str | None = None,
-        retried: bool = False,
     ) -> None:
         self.store.add(
             Event(
@@ -291,7 +305,6 @@ class Engine:
                 target=record.target_version,
                 attempt=attempt,
                 detail=detail,
-                retried=retried,
             )
         )
         if outcome is Outcome.DONE:

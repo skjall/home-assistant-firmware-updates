@@ -124,8 +124,6 @@ class Event:
     attempt: int
     #: Technical detail, shown behind "Details" only.
     detail: str | None = None
-    #: Another attempt follows this failed one by itself.
-    retried: bool = False
 
     def to_json(self) -> dict[str, Any]:
         """Return the event as stored."""
@@ -148,7 +146,6 @@ class Event:
             target=raw.get("target"),
             attempt=int(raw.get("attempt", 0)),
             detail=raw.get("detail"),
-            retried=bool(raw.get("retried", False)),
         )
 
 

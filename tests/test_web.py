@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +15,9 @@ from aiohttp import web
 from pytest_aiohttp import AiohttpClient
 
 from firmware_updates import policy
+from firmware_updates.config import Protocol
 from firmware_updates.homeassistant import Refused
+from firmware_updates.inventory import Target
 from firmware_updates.web import app as web_app
 from firmware_updates.web import create_app
 
@@ -119,7 +123,10 @@ async def test_waiting_devices_carry_their_reason_and_time(
 
     body = await answer(aiohttp_client, queue, translations)
 
-    (waiting,) = body["waiting"]
+    (group,) = body["waiting"]
+    assert group["reason"] == "outside_window"
+    assert group["at"] == "2026-01-16T01:00:00+00:00"
+    (waiting,) = group["devices"]
     assert waiting["entity_id"] == light
     assert waiting["reason"] == "outside_window"
     assert waiting["at"] == "2026-01-16T01:00:00+00:00"
@@ -131,7 +138,70 @@ async def test_waiting_devices_carry_their_reason_and_time(
     }
 
 
-async def test_the_history_is_newest_first_and_says_what_follows(
+def decision(
+    name: str, at: datetime | None, reason: policy.Reason = policy.Reason.RETRY
+) -> policy.Decision:
+    target = Target(
+        f"update.{name}",
+        None,
+        Protocol.ZIGBEE,
+        name,
+        "1.0",
+        "1.1",
+        available=True,
+        pending=True,
+        in_progress=False,
+    )
+    return policy.Decision(target, reason, at)
+
+
+def test_the_queue_is_grouped_by_reason_in_the_order_of_the_rules() -> None:
+    busy = policy.Reason.NETWORK_BUSY
+    plan = [
+        decision("a", None, busy),
+        decision("b", NOON),
+        decision("c", None, busy),
+        decision("d", None, policy.Reason.DISABLED),
+    ]
+
+    groups = web_app.groups(plan, {})
+
+    assert [g["reason"] for g in groups] == ["disabled", "retry", "network_busy"]
+    assert [g["network"] for g in groups] == ["zigbee", None, None]
+    assert [d["entity_id"] for d in groups[2]["devices"]] == ["update.a", "update.c"]
+    assert groups[2]["at"] is None
+
+
+def test_each_network_set_to_no_updates_is_a_group_of_its_own() -> None:
+    disabled = policy.Reason.DISABLED
+    matter = decision("m", None, disabled)
+    matter = policy.Decision(
+        dataclasses.replace(matter.target, protocol=Protocol.MATTER), disabled
+    )
+    plan = [matter, decision("z", None, disabled)]
+
+    groups = web_app.groups(plan, {})
+
+    assert [(g["reason"], g["network"]) for g in groups] == [
+        ("disabled", "zigbee"),
+        ("disabled", "matter"),
+    ]
+
+
+def test_a_shared_time_is_said_once_and_a_differing_one_per_device() -> None:
+    later = NOON + timedelta(hours=1)
+    same = web_app.groups([decision("a", NOON), decision("b", NOON)], {})
+    differing = web_app.groups([decision("a", NOON), decision("b", later)], {})
+
+    assert same[0]["at"] == NOON.isoformat()
+    assert differing[0]["at"] is None
+    assert [d["at"] for d in differing[0]["devices"]] == [
+        NOON.isoformat(),
+        later.isoformat(),
+    ]
+
+
+async def test_the_history_is_newest_first(
     home: FakeHome, queue: Queue, translations: Path, aiohttp_client: AiohttpClient
 ) -> None:
     light = home.zigbee("Hall Light")
@@ -146,10 +216,7 @@ async def test_the_history_is_newest_first_and_says_what_follows(
     history = (await answer(aiohttp_client, queue, translations))["history"]
 
     assert [h["outcome"] for h in history[:3]] == ["gave_up", "refused", "refused"]
-    gave_up, last, earlier = history[:3]
-    assert gave_up["retried"] is False
-    assert last["retried"] is False
-    assert earlier["retried"] is True
+    gave_up, last, _ = history[:3]
     assert last["detail"] == "Device is busy"
     # Named as the device is called today.
     assert gave_up["name"] == "Ceiling"
@@ -173,7 +240,6 @@ async def test_a_device_gone_from_home_assistant_keeps_its_old_name(
         "Hall Light",
         None,
     )
-    assert done["retried"] is False
 
 
 async def test_only_ingress_may_ask(

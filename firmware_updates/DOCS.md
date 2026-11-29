@@ -23,8 +23,12 @@ you could from the device page, and then tries once more.
 2. Inside the time window, the next device starts as soon as its network has
    room (see the options below). An update that has begun is always finished,
    even after the window ends.
-3. If the device is in use - a light is on, a blind is moving, a speaker is
-   playing - it waits, without losing its turn.
+3. If the device is in use, it waits without losing its turn. A device that
+   measures its power is in use above the load set below, and free again
+   after 15 minutes at or below it, so a pause in a washing programme does
+   not count as the end: a plug feeding a running washing machine waits, one
+   in standby does not. Lights, blinds and speakers are in use while on,
+   moving or playing.
 4. If an update does not finish, the device is tried again later: after 15
    minutes, then after 1, 4 and 16 hours. After five attempts it stops and
    waits until its manufacturer offers newer firmware.
@@ -38,20 +42,23 @@ the add-on starts nothing else on that network.
 
 ## The page
 
-Open **Firmware Updates** in the sidebar to see what the add-on is doing:
+Open **Firmware Updates** in the sidebar. The top line counts what is active
+and what is queued, and names the time window.
 
-- **Updating now**: the devices being updated, with how far each one is
-  where the device tells.
-- **Waiting**: every device with an update still to come, in the order of
-  its turn, and what it waits for: the time window, its turn on the network,
-  a device in use, the next try after one that did not finish, newer
-  firmware, a device Home Assistant cannot reach, or a network set to 0
-  updates at once.
-- **What happened**: the recent updates, done or not, and whether the add-on
-  tries again by itself.
+- **Active**: the updates running now, with progress where the device
+  reports it.
+- **Queue**: every update still to come, grouped by why it waits: limit 0,
+  given up (paused until new firmware), not reachable, next try, outside
+  the time window, in use, network busy. Each group says its reason, how
+  many devices it holds and, where all share it, when they start. Where
+  only you can clear the reason, the group says what to do. A device that
+  waits for several reasons is listed under the one that decides when it
+  can start.
+- **History**: the recent attempts with their result.
 
-The page only shows; it changes nothing. What Zigbee2MQTT or Home Assistant
-said about a failed update is under **Details**.
+Each row shows the device, its network and the version change. The page
+only shows; it changes nothing. What Zigbee2MQTT or Home Assistant said
+about a failed update is under **Details**.
 
 ## Options
 
@@ -61,6 +68,7 @@ said about a failed update is under **Details**.
 | Start time | `01:00` | From when updates may start. |
 | End time | `06:00` | After when no new update starts. Earlier than the start time means a window across midnight; the same as the start means the whole day. |
 | Devices in use | `wait` | `wait` postpones the update of a device that is in use; `update` does not wait. |
+| Load for in use (W) | `5` | Above this power draw a device that measures its power counts as in use. 0: any load. |
 | Zigbee updates at once | `1` | How many Zigbee devices update at the same time. Every update slows the whole Zigbee network, so 1 is the safe choice; 0 updates no Zigbee device. |
 | Matter updates at once | `1` | The same for Matter devices. |
 

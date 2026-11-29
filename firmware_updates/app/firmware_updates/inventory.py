@@ -35,6 +35,10 @@ def _percent(raw: Any) -> float | None:
     return float(raw)
 
 
+#: Units Home Assistant reports power in, as a factor to watts.
+WATTS: dict[str, float] = {"mW": 0.001, "W": 1.0, "kW": 1000.0, "MW": 1_000_000.0}
+
+
 @dataclass(frozen=True, slots=True)
 class Target:
     """One device's firmware update, as Home Assistant reports it right now."""
@@ -184,24 +188,64 @@ class Inventory:
                 return str(name)
         return str(attributes.get("friendly_name") or entity_id)
 
-    def in_use(self, device_id: str | None) -> bool:
-        """Whether any part of the device is being used right now.
+    def _parts(self, device_id: str) -> list[str]:
+        """Return the entities that show how the device is used.
 
         Settings and diagnostics (a child lock, an indicator LED) are
         switches as well, but one that is on says nothing about use; neither
         does a disabled entity.
         """
+        return [
+            entity_id
+            for entity_id, entity in self.entities.items()
+            if entity.get("device_id") == device_id
+            and not entity.get("entity_category")
+            and not entity.get("disabled_by")
+        ]
+
+    def load(self, device_id: str | None) -> float | None:
+        """Return the highest power the device reports, in watts, if it does."""
+        if device_id is None:
+            return None
+        loads = [w for e in self._parts(device_id) if (w := self._watts(e)) is not None]
+        return max(loads) if loads else None
+
+    def active(self, device_id: str | None, *, switches: bool) -> bool:
+        """Whether a light is on, a cover moves, a player plays, or a switch is on.
+
+        A switch says nothing for a plug that measures its load: it is on
+        whether the appliance behind it runs or idles. So the caller leaves
+        switches out when the load is known.
+        """
         if device_id is None:
             return False
-        for entity_id, entity in self.entities.items():
-            if (
-                entity.get("device_id") != device_id
-                or entity.get("entity_category")
-                or entity.get("disabled_by")
-            ):
+        for entity_id in self._parts(device_id):
+            domain = entity_id.split(".", 1)[0]
+            busy = IN_USE.get(domain)
+            if not busy or (domain == "switch" and not switches):
                 continue
-            busy = IN_USE.get(entity_id.split(".", 1)[0])
             state = self.states.get(entity_id)
-            if busy and state is not None and state.get("state") in busy:
+            if state is not None and state.get("state") in busy:
                 return True
         return False
+
+    def bears_on_use(self, entity_id: str) -> bool:
+        """Whether a change of this entity can change whether a device is used."""
+        return (
+            entity_id.split(".", 1)[0] in IN_USE or self._watts(entity_id) is not None
+        )
+
+    def _watts(self, entity_id: str) -> float | None:
+        """Return what a power sensor reads, in watts; None if it is not one."""
+        if not entity_id.startswith("sensor."):
+            return None
+        state = self.states.get(entity_id) or {}
+        attributes: Mapping[str, Any] = state.get("attributes") or {}
+        if attributes.get("device_class") != "power":
+            return None
+        scale = WATTS.get(str(attributes.get("unit_of_measurement")))
+        try:
+            value = float(str(state.get("state")))
+        except ValueError:
+            return None
+        return value * scale if scale is not None else None

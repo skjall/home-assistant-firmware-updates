@@ -10,7 +10,10 @@ configuration:
     description: "L'heure (HH:MM) après laquelle aucune nouvelle mise à jour ne commence. Elle peut précéder l'heure de début, pour une plage qui passe minuit ; la même heure que le début signifie toute la journée."
   devices_in_use:
     name: "Appareils en cours d'utilisation"
-    description: "Un appareil redémarre à la fin de sa mise à jour : une lampe allumée s'éteint donc un instant. « wait » reporte la mise à jour jusqu'à ce que l'appareil ne soit plus utilisé ; « update » n'attend pas."
+    description: "Les appareils qui mesurent leur puissance sont utilisés au-dessus de la charge ci-dessous ; lumières, volets et lecteurs tant qu'ils sont allumés, en mouvement ou en lecture. « wait » reporte leur mise à jour, « update » non."
+  in_use_load:
+    name: "Charge pour « en utilisation » (W)"
+    description: "Au-dessus de cette puissance, un appareil compte comme utilisé ; il est libre après 15 minutes en dessous. La veille reste en dessous. 0 : toute charge."
   zigbee_concurrency:
     name: "Mises à jour Zigbee simultanées"
     description: "Combien d'appareils Zigbee sont mis à jour en même temps. Chaque mise à jour ralentit tout le réseau Zigbee ; 1 est le choix sûr, 0 ne met à jour aucun appareil Zigbee."

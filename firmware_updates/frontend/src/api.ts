@@ -44,6 +44,16 @@ export interface Waiting extends Device {
   attempts: number;
 }
 
+/** The waiting updates that share a reason, in the order the add-on weighs them. */
+export interface Group {
+  reason: Reason;
+  /** The network a network-wide reason is about; null for the others. */
+  network: Protocol | null;
+  /** The moment every update in the group may start, where they share one. */
+  at: string | null;
+  devices: Waiting[];
+}
+
 export interface Happened {
   entity_id: string;
   device_id: string | null;
@@ -55,8 +65,6 @@ export interface Happened {
   attempt: number;
   /** What Home Assistant or the bridge said, for "Details" only. */
   detail: string | null;
-  /** Another attempt follows by itself. */
-  retried: boolean;
 }
 
 export interface Schedule {
@@ -71,7 +79,7 @@ export interface Queue {
   connected: boolean;
   schedule: Schedule;
   running: Running[];
-  waiting: Waiting[];
+  waiting: Group[];
   history: Happened[];
   /** Version of the page the add-on serves now. */
   build?: string | null;

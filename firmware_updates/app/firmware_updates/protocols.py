@@ -40,13 +40,17 @@ class Network:
     #: How long after the request an update may take to show progress before
     #: the attempt counts as never begun and its slot is free again.
     start_grace: timedelta
+    #: How long a transfer that has shown progress may stop showing it
+    #: before it counts as interrupted and its slot is free again.
+    stall_grace: timedelta = timedelta(minutes=2)
     #: The refusal that reading the device again usually clears, if any.
     not_ready: str | None = None
 
 
 NETWORKS: dict[Protocol, Network] = {
-    # Home Assistant answers a Matter request only once the transfer has
-    # ended, so the grace only covers the moment after that answer. "Not
+    # Home Assistant answers a Matter request as soon as the device took it;
+    # the device then reports the transfer itself, and right after the start
+    # it drops "in progress" for a moment while the transfer goes on. "Not
     # ready" comes from a stale description of the node, which an interview
     # reads again.
     Protocol.MATTER: Network(

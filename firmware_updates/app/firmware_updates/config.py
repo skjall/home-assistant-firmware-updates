@@ -43,10 +43,13 @@ class Options:
     window_start: time = time(1, 0)
     window_end: time = time(6, 0)
     devices_in_use: InUse = InUse.WAIT
+    #: The load, in watts, above which a device that measures its power is in
+    #: use. Standby stays at or below it; a running appliance does not.
+    in_use_load: float = 5.0
     concurrency: dict[Protocol, int] = field(
         default_factory=lambda: dict.fromkeys(Protocol, 1)
     )
-    #: The ingress_port in config.yaml: where the Supervisor sends the page.
+    #: The Supervisor's default ingress port, where it sends the page.
     port: int = 8099
     supervisor_url: str = "http://supervisor"
     supervisor_token: str | None = None
@@ -81,6 +84,7 @@ def load_options(
         window_start=_time(raw.get("window_start"), defaults.window_start),
         window_end=_time(raw.get("window_end"), defaults.window_end),
         devices_in_use=InUse(raw.get("devices_in_use", defaults.devices_in_use)),
+        in_use_load=float(raw.get("in_use_load", defaults.in_use_load)),
         concurrency={
             protocol: int(
                 raw.get(f"{protocol}_concurrency", defaults.concurrency[protocol])

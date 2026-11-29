@@ -24,7 +24,6 @@ export const tokens = css`
     --fu-muted: #586173;
     --fu-primary: #0a6cd1;
     --fu-primary-soft: #e6f0fc;
-    --fu-fix-soft: #e7f8f0;
     --fu-problem: #b91c1c;
     --fu-warning: #a15c07;
     --fu-ok: #047857;
@@ -45,7 +44,6 @@ export const tokens = css`
     --fu-muted: #a3abbc;
     --fu-primary: #6db3ff;
     --fu-primary-soft: #16263a;
-    --fu-fix-soft: #11271f;
     --fu-problem: #ff8a8a;
     --fu-warning: #fcd07a;
     --fu-ok: #6ee7b7;
@@ -88,6 +86,26 @@ export const base = css`
     text-transform: uppercase;
     color: var(--fu-muted);
     margin: 24px 4px 10px;
+  }
+`;
+
+/**
+ * A line of a card: the symbol column, the content and the chevron. A group's
+ * head and its rows use the same one, so the names line up under the head.
+ */
+export const line = css`
+  .line-grid {
+    display: grid;
+    grid-template-columns: 40px 1fr auto;
+    gap: 14px;
+    padding: 12px 20px;
+  }
+  @media (max-width: 600px) {
+    .line-grid {
+      grid-template-columns: 36px 1fr auto;
+      gap: 12px;
+      padding: 10px 16px;
+    }
   }
 `;
 
