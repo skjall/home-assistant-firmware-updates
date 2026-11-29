@@ -1,4 +1,4 @@
-# Vendored from ha-integration-standards 0.5.0. Do not edit:
+# Vendored from ha-integration-standards 0.5.1. Do not edit:
 # `ha-standards sync` rewrites this file, and `run.py verify` fails the
 # commit when it has been changed by hand.
 
@@ -159,6 +159,29 @@ def brands(it: Integration, settings: config.Settings, report: Report) -> None:
         if wanted is not None:
             _brand_ground(name, image, wanted, report)
 
+
+def _imports_probatio(it: Integration) -> bool:
+    return any(
+        re.search(r"^\s*(?:import|from) probatio\b", path.read_text("utf-8"), re.M)
+        for path in it.path.rglob("*.py")
+    )
+
+
+# What the integration uses that only a newer Home Assistant provides, and the
+# release that first does. A floor in hacs.json below it ships a feature that
+# is never served (brand images) or an import that fails (probatio).
+HA_FLOORS: tuple[tuple[tuple[int, int], str, Callable[[Integration], bool]], ...] = (
+    ((2026, 3), "local brand images", lambda it: (it.path / "brand").is_dir()),
+    ((2026, 9), "importing probatio", _imports_probatio),
+)
+
+
+def ha_floor(it: Integration, report: Report) -> None:
+    """Hold hacs.json to the release every feature in use needs.
+
+    Not a quality-scale rule, so it runs whatever is claimed: a floor that is
+    too low breaks users on an older release, tier or no tier.
+    """
     hacs = it.root / "hacs.json"
     if not hacs.exists():
         return
@@ -169,11 +192,12 @@ def brands(it: Integration, settings: config.Settings, report: Report) -> None:
         parts = tuple(int(part) for part in minimum.split(".")[:2])
     except ValueError:
         parts = (0,)
-    if parts < (2026, 3):
-        report.fail(
-            "brands",
-            f"hacs.json requires {minimum}, but local brand images need 2026.3",
-        )
+    for floor, what, uses in HA_FLOORS:
+        if uses(it) and parts < floor:
+            report.fail(
+                "hacs.json",
+                f"requires {minimum}, but {what} needs {floor[0]}.{floor[1]}",
+            )
 
 
 def integration_owner(it: Integration, _: config.Settings, report: Report) -> None:
@@ -521,6 +545,7 @@ def main(argv: list[str] | None = None) -> int:
         if status not in ("done", "todo", "exempt"):
             report.fail(rule, f"unknown status '{status}'")
 
+    ha_floor(it, report)
     for rule in sorted(claimed):
         if check := CHECKS.get(rule):
             check(it, settings, report)
