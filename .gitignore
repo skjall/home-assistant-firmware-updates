@@ -1,0 +1,17 @@
+.env
+.env.local
+
+__pycache__/
+*.pyc
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+
+# Everything a test run produces lands here.
+.artefakte/
+
+# The frontend is compiled into the image; the build output is never versioned.
+node_modules/
+firmware_updates/app/firmware_updates/web/static/
