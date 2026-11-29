@@ -46,7 +46,7 @@ class Options:
     concurrency: dict[Protocol, int] = field(
         default_factory=lambda: dict.fromkeys(Protocol, 1)
     )
-    #: The ingress_port in config.yaml: where the Supervisor sends the page.
+    #: The Supervisor's default ingress port, where it sends the page.
     port: int = 8099
     supervisor_url: str = "http://supervisor"
     supervisor_token: str | None = None
