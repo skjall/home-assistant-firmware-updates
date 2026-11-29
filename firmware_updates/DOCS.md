@@ -38,20 +38,23 @@ the add-on starts nothing else on that network.
 
 ## The page
 
-Open **Firmware Updates** in the sidebar to see what the add-on is doing:
+Open **Firmware Updates** in the sidebar. The top line counts what is active
+and what is queued, and names the time window.
 
-- **Updating now**: the devices being updated, with how far each one is
-  where the device tells.
-- **Waiting**: every device with an update still to come, in the order of
-  its turn, and what it waits for: the time window, its turn on the network,
-  a device in use, the next try after one that did not finish, newer
-  firmware, a device Home Assistant cannot reach, or a network set to 0
-  updates at once.
-- **What happened**: the recent updates, done or not, and whether the add-on
-  tries again by itself.
+- **Active**: the updates running now, with progress where the device
+  reports it.
+- **Queue**: every update still to come, grouped by why it waits: limit 0,
+  given up (paused until new firmware), not reachable, next try, outside
+  the time window, in use, network busy. Each group says its reason, how
+  many devices it holds and, where all share it, when they start. Where
+  only you can clear the reason, the group says what to do. A device that
+  waits for several reasons is listed under the one that decides when it
+  can start.
+- **History**: the recent attempts with their result.
 
-The page only shows; it changes nothing. What Zigbee2MQTT or Home Assistant
-said about a failed update is under **Details**.
+Each row shows the device, its network and the version change. The page
+only shows; it changes nothing. What Zigbee2MQTT or Home Assistant said
+about a failed update is under **Details**.
 
 ## Options
 

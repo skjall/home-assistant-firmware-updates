@@ -1,53 +1,22 @@
 // One device in one state: an update running, waiting, or one that happened.
 //
 // Every list on the page is made of these, so a state looks the same wherever
-// it appears. The tone carries the state at a glance; the sentence says what
-// it means; technical detail waits behind the chevron.
+// it appears. A row shows only what is its own - name, network, versions, a
+// time, progress; a state its group already shows is left out. Technical
+// detail waits behind the chevron.
 
-import {
-  mdiAccountClockOutline,
-  mdiCheckCircleOutline,
-  mdiChevronDown,
-  mdiClockTimeEightOutline,
-  mdiCloseCircleOutline,
-  mdiHandBackLeftOutline,
-  mdiLanPending,
-  mdiLinkVariantOff,
-  mdiPauseCircleOutline,
-  mdiPlayCircleOutline,
-  mdiProgressDownload,
-  mdiRestart,
-  mdiSignalOff,
-  mdiTimerSandEmpty,
-} from "@mdi/js";
+import { mdiChevronDown } from "@mdi/js";
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
 import { deviceName } from "../ha";
 import { t } from "../i18n";
-import type { Detail, Row, State } from "../rows";
-import { base, tones, type Tone } from "../theme";
+import type { Detail, Row } from "../rows";
+import { base, line, tones } from "../theme";
 import { network } from "../words";
 import "./fu-badge";
 import "./fu-chip";
 import { icon } from "./fu-icon";
-
-/** How each state looks. */
-const LOOK: Record<State, [string, Tone]> = {
-  running: [mdiProgressDownload, "active"],
-  "wait.starts": [mdiPlayCircleOutline, "active"],
-  "wait.outside_window": [mdiClockTimeEightOutline, "waiting"],
-  "wait.in_use": [mdiAccountClockOutline, "waiting"],
-  "wait.network_busy": [mdiLanPending, "waiting"],
-  "wait.retry": [mdiRestart, "warning"],
-  "wait.gave_up": [mdiTimerSandEmpty, "problem"],
-  "wait.unavailable": [mdiSignalOff, "waiting"],
-  "wait.disabled": [mdiPauseCircleOutline, "waiting"],
-  "outcome.done": [mdiCheckCircleOutline, "done"],
-  "outcome.interrupted": [mdiLinkVariantOff, "warning"],
-  "outcome.did_not_start": [mdiCloseCircleOutline, "warning"],
-  "outcome.refused": [mdiHandBackLeftOutline, "warning"],
-  "outcome.gave_up": [mdiTimerSandEmpty, "problem"],
-};
+import { LOOK } from "./look";
 
 export class FuEntry extends LitElement {
   static override properties = {
@@ -61,61 +30,55 @@ export class FuEntry extends LitElement {
 
   static override styles = [
     base,
+    line,
     tones,
     css`
       :host {
         display: block;
       }
       .row {
-        display: grid;
-        grid-template-columns: 40px 1fr auto;
-        gap: 14px;
         align-items: start;
-        padding: 16px 20px;
       }
-      h3 {
-        margin: 0 0 4px;
-        font-size: 17px;
-        line-height: 1.35;
-        font-weight: 650;
-      }
-      .meta {
+      .line {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px 12px;
-        font-size: 13px;
+        gap: 4px 10px;
+        min-height: 28px;
+      }
+      /* Beside its symbol a row centres on it. */
+      .own .line {
+        min-height: 40px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.35;
+        font-weight: 600;
       }
       .pills {
         display: inline-flex;
         flex-wrap: wrap;
         gap: 6px;
       }
+      .facts {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+      }
+      .versions,
       time {
+        font-size: 13px;
         color: var(--fu-muted);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
-      }
-      .text {
-        margin: 6px 0 0;
-        font-size: 14px;
-        line-height: 1.5;
-        color: var(--fu-muted);
-      }
-      .fix {
-        margin: 10px 0 0;
-        padding: 10px 12px;
-        border-radius: 12px;
-        font-size: 14px;
-        line-height: 1.5;
-        background: var(--fu-fix-soft);
       }
       .bar {
         display: grid;
         grid-template-columns: 1fr auto;
         align-items: center;
         gap: 10px;
-        margin-top: 10px;
+        margin: 2px 0 4px;
       }
       .track {
         height: 8px;
@@ -130,6 +93,8 @@ export class FuEntry extends LitElement {
         transition: width 0.6s ease;
       }
       .percent {
+        min-width: 3.2em;
+        text-align: right;
         font-size: 15px;
         font-weight: 700;
         color: var(--tone);
@@ -145,6 +110,10 @@ export class FuEntry extends LitElement {
         background: none;
         color: var(--fu-muted);
         cursor: pointer;
+      }
+      /* The chevron sits on the row's first line, beside the symbol where there is one. */
+      .own .chevron {
+        margin-top: 6px;
       }
       .chevron:focus-visible {
         outline: 2px solid var(--fu-primary);
@@ -187,10 +156,15 @@ export class FuEntry extends LitElement {
         dd + dt {
           margin-top: 6px;
         }
-        .row {
-          grid-template-columns: 36px 1fr auto;
-          gap: 12px;
-          padding: 14px 16px;
+        .own .line {
+          min-height: 36px;
+        }
+        .own .chevron {
+          margin-top: 4px;
+        }
+        /* Narrow, the facts always take their own line, so every row breaks alike. */
+        .facts {
+          flex-basis: 100%;
         }
       }
     `,
@@ -222,27 +196,31 @@ export class FuEntry extends LitElement {
 
   /** The bar and its number take the row's tone, like its badge and chip. */
   override updated(): void {
-    this.setAttribute("tone", LOOK[this.row.state][1]);
+    if (this.row.state) this.setAttribute("tone", LOOK[this.row.state][1]);
+    else this.removeAttribute("tone");
   }
 
   override render(): TemplateResult {
     const row = this.row;
-    const [symbol, tone] = LOOK[row.state];
+    const look = row.state ? LOOK[row.state] : undefined;
     const details = this.details();
-    return html`<div class="row">
-      <fu-badge .symbol=${symbol} .tone=${tone}></fu-badge>
+    return html`<div class="row line-grid ${look ? "own" : ""}">
+      ${look ? html`<fu-badge .symbol=${look[0]} .tone=${look[1]}></fu-badge>` : html`<span></span>`}
       <div>
-        <h3>${deviceName(row.name, row.deviceId)}</h3>
-        <div class="meta">
-          ${row.when ? html`<time>${row.when}</time>` : nothing}
+        <div class="line">
+          <h3>${deviceName(row.name, row.deviceId)}</h3>
           <span class="pills">
-            <fu-chip .label=${row.said.status} .tone=${tone}></fu-chip>
+            ${row.status && look
+              ? html`<fu-chip .label=${row.status} .tone=${look[1]}></fu-chip>`
+              : nothing}
             ${row.protocol ? html`<fu-chip .label=${network(row.protocol)}></fu-chip>` : nothing}
+          </span>
+          <span class="facts">
+            <span class="versions">${row.versions}</span>
+            ${row.when ? html`<time>${row.when}</time>` : nothing}
           </span>
         </div>
         ${this.bar()}
-        <p class="text">${row.said.text}</p>
-        ${row.said.fix ? html`<p class="fix">${row.said.fix}</p>` : nothing}
         ${this.open && details.length
           ? html`<dl>
               ${details.map(

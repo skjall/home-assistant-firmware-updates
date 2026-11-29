@@ -33,7 +33,6 @@ def test_records_and_history_survive_a_restart(tmp_path: Path) -> None:
             "1.1",
             1,
             "busy",
-            retried=True,
         )
     )
     store.save()

@@ -251,15 +251,7 @@ class Engine:
         exhausted = policy.exhausted(record.attempts)
         if not exhausted:
             record.next_attempt = now + policy.backoff(record.attempts)
-        self._event(
-            record,
-            target,
-            outcome,
-            now,
-            record.attempts,
-            detail,
-            retried=not exhausted,
-        )
+        self._event(record, target, outcome, now, record.attempts, detail)
         if exhausted:
             record.gave_up = True
             self._event(record, target, Outcome.GAVE_UP, now, record.attempts)
@@ -279,7 +271,6 @@ class Engine:
         now: datetime,
         attempt: int,
         detail: str | None = None,
-        retried: bool = False,
     ) -> None:
         self.store.add(
             Event(
@@ -291,7 +282,6 @@ class Engine:
                 target=record.target_version,
                 attempt=attempt,
                 detail=detail,
-                retried=retried,
             )
         )
         if outcome is Outcome.DONE:

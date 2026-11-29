@@ -1,103 +1,86 @@
 {
   "hero": {
     "connecting": "Esperando a Home Assistant",
-    "running": "Actualizando {name}",
-    "running_many": "Actualizando {count} dispositivos",
-    "waiting": "{count} actualización en espera | {count} actualizaciones en espera",
-    "up_to_date": "Todos los dispositivos están al día",
-    "window": "Las actualizaciones se hacen de {start} a {end}",
-    "always": "Las actualizaciones se hacen a cualquier hora",
-    "also_waiting": "{count} más en espera | {count} más en espera",
+    "running": "{count} activas",
+    "waiting": "{count} en cola",
+    "up_to_date": "Todo al día",
+    "window": "Franja {start}–{end}",
+    "always": "Franja: siempre",
     "offline": "Sin conexión con el complemento"
   },
   "section": {
-    "running": "Actualizando ahora",
-    "waiting": "En espera",
-    "history": "Lo que ha pasado"
+    "running": "En curso",
+    "waiting": "Cola",
+    "history": "Historial"
   },
   "network": {
     "zigbee": "Zigbee",
     "matter": "Matter"
   },
   "running": {
-    "status": "Actualizando",
-    "text": "De la versión {from} a la {to}. El dispositivo sigue funcionando y se reinicia brevemente al final.",
-    "by_hand": "Alguien la inició a mano en Home Assistant.",
-    "since": "desde las {time}",
+    "since": "desde {time}",
     "percent": "{percent} %"
   },
   "wait": {
-    "none": "No hay nada en espera.",
+    "none": "Ninguna actualización en espera",
     "starts": {
-      "status": "Empieza ahora",
-      "text": "Es el siguiente."
+      "status": "Empieza"
     },
     "outside_window": {
-      "status": "Espera hasta {time}",
-      "text": "Las actualizaciones solo empiezan entre las {start} y las {end}."
+      "status": "Fuera de la franja horaria",
+      "at": "Franja desde {time}"
     },
     "in_use": {
-      "status": "Espera mientras se usa",
-      "text": "El dispositivo se reinicia al final de la actualización, así que espera a que nadie lo esté usando. No hace falta que lo apagues para eso."
+      "status": "En uso"
     },
     "network_busy": {
-      "status": "Espera su turno",
-      "text": "Ahora se está actualizando otro dispositivo {network}. Este sigue en cuanto haya sitio, para no sobrecargar la red."
+      "status": "Red ocupada"
     },
     "retry": {
-      "status": "Próximo intento: {time}",
-      "text": "El último intento no terminó. Se repite solo; no tienes que hacer nada."
+      "status": "Próximo intento",
+      "at": "Próximo intento {time}"
     },
     "gave_up": {
-      "status": "Espera un firmware más nuevo",
-      "text": "La actualización falló {count} veces. El dispositivo conserva su firmware actual; en cuanto el fabricante ofrezca uno más nuevo, se vuelve a intentar.",
-      "fix": "Si la quieres antes: comprueba que el dispositivo tiene corriente o pilas nuevas y que no está lejos de tus otros dispositivos, y luego inicia tú mismo la actualización en su página de dispositivo de Home Assistant (toca su nombre)."
+      "status": "En pausa hasta nuevo firmware",
+      "fix": "Comprobar la alimentación o las pilas y la distancia a otros dispositivos; luego iniciar la actualización a mano en la página del dispositivo en Home Assistant."
     },
     "unavailable": {
       "status": "No disponible",
-      "text": "Home Assistant no puede comunicarse con el dispositivo ahora mismo. Su actualización empieza en cuanto vuelva.",
-      "fix": "Si sigue sin aparecer, comprueba su alimentación o sus pilas."
+      "fix": "Comprobar la alimentación o las pilas."
     },
     "disabled": {
-      "status": "Actualizaciones desactivadas",
-      "text": "Las actualizaciones de dispositivos {network} están desactivadas en los ajustes de Firmware Updates.",
-      "fix": "Para actualizarlo, abre en Home Assistant los ajustes de Firmware Updates y cambia «Actualizaciones {network} a la vez» de 0 a 1."
+      "status": "Desactivado (límite 0)",
+      "fix": "Poner a 1 «Actualizaciones {network} a la vez» en las opciones del complemento."
     }
   },
   "outcome": {
-    "none": "Todavía no ha pasado nada.",
-    "tried_again": "Se volverá a intentar sola.",
+    "none": "Aún no hay entradas",
     "done": {
-      "status": "Actualizado",
-      "text": "Ahora en la versión {to} (antes {from})."
+      "status": "Actualizado"
     },
     "interrupted": {
-      "status": "Interrumpida",
-      "text": "La actualización se detuvo antes de terminar. El dispositivo sigue funcionando con su firmware anterior."
+      "status": "Interrumpido"
     },
     "did_not_start": {
-      "status": "No empezó",
-      "text": "El dispositivo no respondió a la actualización. Sigue funcionando como antes."
+      "status": "No iniciado"
     },
     "refused": {
-      "status": "No iniciada",
-      "text": "Home Assistant no inició la actualización. El dispositivo sigue funcionando como antes."
+      "status": "Rechazado"
     },
     "gave_up": {
-      "status": "En pausa hasta un firmware más nuevo",
-      "text": "La actualización falló {count} veces seguidas, así que de momento no se vuelve a intentar. En cuanto el fabricante ofrezca un firmware más nuevo, sigue sola."
+      "status": "Abandonado"
     }
   },
   "details": {
     "show": "Detalles",
     "hide": "Ocultar detalles",
     "entity": "Entidad",
-    "progress": "Progreso (%)",
     "attempt": "Intento",
-    "attempts": "Intentos hasta ahora",
-    "versions": "Versión",
+    "attempts": "Intentos",
     "reason": "Motivo",
-    "message": "Mensaje"
+    "message": "Mensaje",
+    "started": "Iniciado",
+    "by_hand": "a mano en Home Assistant"
   },
   "time": {
     "tomorrow": "mañana, {time}",

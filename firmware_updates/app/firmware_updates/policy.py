@@ -36,10 +36,14 @@ REBOOT_GRACE = timedelta(minutes=10)
 class Reason(StrEnum):
     """Why a pending update starts now, or what it waits for.
 
-    The page turns each into everyday words, so a new reason is a new member
-    here, the check in plan() that yields it, its words under wait.<reason>
-    in every translations/ui file, and its look in the page's fu-entry.ts
-    (with the Reason type in api.ts). A test holds the words to this list.
+    The members are in the order plan() checks them: where several hold, the
+    first is the one shown, because it decides when the update can start at
+    the earliest. The page groups the queue by reason in the same order.
+
+    A new reason is a new member here, the check in plan() that yields it,
+    its words under wait.<reason> in every translations/ui file, and its look
+    in the page's components/look.ts (with the Reason type in api.ts). A test holds
+    the words to this list.
     """
 
     #: Nothing holds it back: it is started on this step.
@@ -54,10 +58,10 @@ class Reason(StrEnum):
     RETRY = "retry"
     #: The schedule lets no update begin now.
     OUTSIDE_WINDOW = "outside_window"
-    #: Its network already runs as many updates as it may.
-    NETWORK_BUSY = "network_busy"
     #: The device is being used, and the options say to wait for that.
     IN_USE = "in_use"
+    #: Its network already runs as many updates as it may.
+    NETWORK_BUSY = "network_busy"
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,10 +157,12 @@ def plan(
 
     The queue starts exactly those whose reason is STARTS.
 
-    The first rule that holds an update back is its reason; the order puts
-    what lasts longest first, so the reason also tells when it may start. An
-    update passing every rule starts and takes its network's free slot from
-    the ones behind it.
+    The first rule that holds an update back is its reason, in the order of
+    Reason: what lasts longest first, so the reason also tells when it may
+    start. A device in use is named before a busy network: a busy network is
+    the queue's ordinary state, the device's own use is what sets it apart.
+    An update passing every rule starts and takes its network's free slot
+    from the ones behind it.
     """
     open_now = may_start(options, now)
     free = {
@@ -196,10 +202,10 @@ def plan(
             )
         elif not open_now:
             decision = Decision(target, Reason.OUTSIDE_WINDOW, next_start(options, now))
-        elif free[target.protocol] <= 0:
-            decision = Decision(target, Reason.NETWORK_BUSY)
         elif options.devices_in_use is InUse.WAIT and in_use(target.device_id):
             decision = Decision(target, Reason.IN_USE)
+        elif free[target.protocol] <= 0:
+            decision = Decision(target, Reason.NETWORK_BUSY)
         else:
             decision = Decision(target, Reason.STARTS, now)
             free[target.protocol] -= 1

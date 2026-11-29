@@ -178,3 +178,16 @@ async def test_in_use_does_not_hold_back_when_told_not_to_wait(
     await read(queue)
 
     assert reasons(queue) == {lamp: (Reason.STARTS, queue.clock.now)}
+
+
+async def test_a_device_in_use_on_a_busy_network_is_named_as_in_use(
+    home: FakeHome, queue: Queue
+) -> None:
+    running = home.zigbee("Hall Light")
+    home.set(running, in_progress=True)
+    lamp = home.zigbee("Desk Lamp")
+    home.entity("light.desk_lamp", "mqtt", home.device_of(lamp))
+    home.set("light.desk_lamp", "on")
+    await read(queue)
+
+    assert reasons(queue) == {lamp: (Reason.IN_USE, None)}

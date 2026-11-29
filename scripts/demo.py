@@ -7,6 +7,7 @@ page shows is the one the add-on would give.
 
     python3 scripts/demo.py            then open http://localhost:8099
     python3 scripts/demo.py --day      outside the time window
+    python3 scripts/demo.py --many     a large home: dozens of devices waiting
     python3 scripts/demo.py --port 8100
 """
 
@@ -17,6 +18,7 @@ import asyncio
 import contextlib
 import sys
 from datetime import datetime, time, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +104,20 @@ class Home:
 
 def hour(value: datetime) -> time:
     return time(value.hour % 24, 0)
+
+
+def record_event(
+    store: Store,
+    name: str,
+    outcome: Outcome,
+    at: datetime,
+    attempt: int,
+    versions: tuple[str, str],
+    detail: str | None = None,
+) -> None:
+    """Add a finished attempt of the device called name to the history."""
+    entity_id = "update." + name.lower().replace(" ", "_")
+    store.add(Event(entity_id, name, outcome, at, *versions, attempt, detail))
 
 
 def seed(day: bool, now: datetime) -> Engine:
@@ -190,21 +206,7 @@ def seed(day: bool, now: datetime) -> Engine:
     engine.inventory.replace(home.entities, home.devices, home.states)
     engine.connected = True
 
-    def event(
-        name: str,
-        outcome: Outcome,
-        at: datetime,
-        attempt: int,
-        versions: tuple[str, str],
-        detail: str | None = None,
-        *,
-        retried: bool = False,
-    ) -> None:
-        entity_id = "update." + name.lower().replace(" ", "_")
-        store.add(
-            Event(entity_id, name, outcome, at, *versions, attempt, detail, retried)
-        )
-
+    event = partial(record_event, store)
     event("Window Blind", Outcome.DONE, ago(days=1, hours=2), 1, ("1.9", "2.0"))
     # The fifth failure in a row: no further attempt, the device waits.
     event(
@@ -223,7 +225,6 @@ def seed(day: bool, now: datetime) -> Engine:
         1,
         ("1.0", "1.1"),
         "Update entity is not ready to install updates",
-        retried=True,
     )
     event("Front Door Lock", Outcome.DONE, ago(hours=2), 2, ("1.0", "1.1"))
     event("Hallway Switch", Outcome.DONE, ago(minutes=95), 1, ("1.2.0", "1.3.0"))
@@ -234,14 +235,145 @@ def seed(day: bool, now: datetime) -> Engine:
         1,
         ("3.0", "3.2"),
         "Zigbee2MQTT went offline",
-        retried=True,
     )
     return engine
 
 
-async def main(host: str, port: int, day: bool) -> None:
+ROOMS = (
+    "Living Room",
+    "Kitchen",
+    "Hall",
+    "Bedroom",
+    "Office",
+    "Bathroom",
+    "Guest Room",
+    "Attic",
+    "Basement",
+    "Garage",
+    "Porch",
+    "Dining Room",
+)
+KINDS = ("Light", "Plug", "Sensor", "Switch", "Blind")
+
+
+def seed_many(now: datetime) -> Engine:
+    """A large home inside the window: four updates run, dozens wait.
+
+    Zigbee may run three at once and does; Matter is set to none, while one
+    Matter update started by hand runs anyway. So most Zigbee devices wait
+    for room, the Matter ones for their network to be switched on, and a few
+    of each for a reason of their own.
+    """
+    start = hour(now - timedelta(hours=1))
+    options = Options(
+        window_start=start,
+        window_end=time((start.hour + 5) % 24, 0),
+        concurrency={Protocol.ZIGBEE: 3, Protocol.MATTER: 0},
+    )
+    store = Store(path=Path("demo-queue-never-saved.json"))
+    engine = Engine(options, store, local_now)
+    home = Home()
+    names = iter(f"{room} {kind}" for kind in KINDS for room in ROOMS)
+    ago = lambda **delta: now - timedelta(**delta)  # noqa: E731
+
+    for number, progress in enumerate((71, 23, None)):
+        entity = home.device(
+            next(names),
+            Protocol.ZIGBEE,
+            installed="1.4.6",
+            latest="1.4.12",
+            progress=progress,
+            in_progress=True,
+        )
+        store.records[entity] = Record(
+            entity,
+            ago(hours=9),
+            running_since=ago(minutes=4 + 9 * number),
+            alive_at=now,
+            from_version="1.4.6",
+            target_version="1.4.12",
+            progressed=progress is not None,
+        )
+    home.device(
+        next(names),
+        Protocol.MATTER,
+        installed="2.0.1",
+        latest="2.1.0",
+        progress=8,
+        in_progress=True,
+    )
+    for number in range(38):
+        entity = home.device(
+            next(names), Protocol.ZIGBEE, installed="1.4.6", latest="1.4.12"
+        )
+        store.records[entity] = Record(entity, ago(hours=8, minutes=number))
+    for number in range(4):
+        entity = home.device(
+            next(names), Protocol.MATTER, installed="1.2.0", latest="1.3.0"
+        )
+        store.records[entity] = Record(entity, ago(hours=7, minutes=number))
+    for number in range(3):
+        entity = home.device(
+            next(names), Protocol.ZIGBEE, installed="3.0", latest="3.2", light="on"
+        )
+        store.records[entity] = Record(entity, ago(hours=6, minutes=number))
+    for number in range(3):
+        entity = home.device(
+            next(names), Protocol.ZIGBEE, installed="0.9", latest="1.0"
+        )
+        store.records[entity] = Record(
+            entity,
+            ago(hours=5, minutes=number),
+            attempts=number + 1,
+            next_attempt=ago(minutes=20 * number) + policy.backoff(number + 1),
+        )
+    for number in range(2):
+        entity = home.device(
+            next(names),
+            Protocol.ZIGBEE,
+            state="unavailable",
+            installed="4.0",
+            latest="4.1",
+        )
+        store.records[entity] = Record(entity, ago(hours=4, minutes=number))
+    for number in range(2):
+        entity = home.device(
+            next(names), Protocol.ZIGBEE, installed="0.9", latest="1.0"
+        )
+        store.records[entity] = Record(
+            entity, ago(days=2, minutes=number), attempts=5, gave_up=True
+        )
+    engine.inventory.replace(home.entities, home.devices, home.states)
+    engine.connected = True
+
+    finished = [
+        (Outcome.DONE, None),
+        (Outcome.DONE, None),
+        (Outcome.INTERRUPTED, "Zigbee2MQTT went offline"),
+        (Outcome.DONE, None),
+        (Outcome.REFUSED, "Update entity is not ready to install updates"),
+        (Outcome.DONE, None),
+        (Outcome.DID_NOT_START, "Device didn't respond to OTA request"),
+        (Outcome.GAVE_UP, None),
+        (Outcome.DONE, None),
+        (Outcome.DONE, None),
+    ]
+    for number, (outcome, detail) in enumerate(finished):
+        record_event(
+            store,
+            f"{ROOMS[number]} Lamp",
+            outcome,
+            ago(minutes=15 + 40 * (len(finished) - number)),
+            1,
+            ("1.4.6", "1.4.12"),
+            detail,
+        )
+    return engine
+
+
+async def main(host: str, port: int, day: bool, many: bool) -> None:
     """Seed, then serve until interrupted."""
-    engine = seed(day, local_now())
+    engine = seed_many(local_now()) if many else seed(day, local_now())
     runner = web.AppRunner(create_app(engine, trust_all=True))
     await runner.setup()
     await web.TCPSite(runner, host, port).start()
@@ -254,6 +386,7 @@ if __name__ == "__main__":
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=Options().port)
     parser.add_argument("--day", action="store_true", help="outside the window")
+    parser.add_argument("--many", action="store_true", help="dozens of devices")
     arguments = parser.parse_args()
     with contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(main(arguments.host, arguments.port, arguments.day))
+        asyncio.run(main(arguments.host, arguments.port, arguments.day, arguments.many))

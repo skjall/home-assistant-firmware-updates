@@ -1,9 +1,9 @@
-// The whole page: a verdict at the top, then what runs, what waits and what
-// happened. It only shows; the add-on decides everything it says.
+// The whole page: the numbers at the top, then what runs, what waits - by
+// reason - and what happened. It only shows; the add-on decides everything
+// it says.
 
 import {
   mdiCheckDecagramOutline,
-  mdiClockOutline,
   mdiCloudOffOutline,
   mdiProgressDownload,
   mdiTimerSandComplete,
@@ -11,9 +11,10 @@ import {
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
 import { api, type Queue } from "../api";
-import { daytime, t } from "../i18n";
-import { historyRow, runningRow, waitingRow } from "../rows";
+import { t } from "../i18n";
+import { groupHead, groupRows, historyRow, runningRow } from "../rows";
 import { base, tokens, tones, type Tone } from "../theme";
+import { summary } from "../words";
 import "./fu-badge";
 import "./fu-chip";
 import "./fu-list";
@@ -67,11 +68,19 @@ export class FuApp extends LitElement {
         font-size: 22px;
         line-height: 1.25;
       }
+      /* A line breaks between its numbers, never inside one. */
+      .part {
+        white-space: nowrap;
+      }
       .chips {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
         margin-top: 8px;
+      }
+      /* The groups of the queue, one card each. */
+      fu-list + fu-list {
+        margin-top: 12px;
       }
       .columns {
         display: grid;
@@ -128,19 +137,12 @@ export class FuApp extends LitElement {
     }
   }
 
-  private verdict(queue: Queue): [Tone, string, string] {
-    const { running, waiting } = queue;
-    if (!queue.connected) return ["waiting", mdiCloudOffOutline, t("hero.connecting")];
-    if (running.length === 1) {
-      return ["active", mdiProgressDownload, t("hero.running", { name: running[0].name })];
-    }
-    if (running.length > 1) {
-      return ["active", mdiProgressDownload, t("hero.running_many", { count: running.length })];
-    }
-    if (waiting.length) {
-      return ["waiting", mdiTimerSandComplete, t("hero.waiting", { count: waiting.length })];
-    }
-    return ["done", mdiCheckDecagramOutline, t("hero.up_to_date")];
+  /** The tone and symbol of the whole page: what matters most right now. */
+  private verdict(queue: Queue): [Tone, string] {
+    if (!queue.connected) return ["waiting", mdiCloudOffOutline];
+    if (queue.running.length) return ["active", mdiProgressDownload];
+    if (queue.waiting.length) return ["waiting", mdiTimerSandComplete];
+    return ["done", mdiCheckDecagramOutline];
   }
 
   /** Shown while the add-on does not answer; the page keeps asking. */
@@ -151,25 +153,16 @@ export class FuApp extends LitElement {
   }
 
   private hero(queue: Queue): TemplateResult {
-    const [tone, symbol, headline] = this.verdict(queue);
-    const schedule = queue.schedule;
-    const more = queue.running.length ? queue.waiting.length : 0;
+    const [tone, symbol] = this.verdict(queue);
     return html`<section class="card hero" tone=${tone}>
       <fu-badge size="large" .symbol=${symbol} .tone=${tone}></fu-badge>
       <div>
-        <h2>${headline}</h2>
-        <div class="chips">
-          <fu-chip
-            .symbol=${mdiClockOutline}
-            .label=${schedule.mode === "always"
-              ? t("hero.always")
-              : t("hero.window", { start: daytime(schedule.start), end: daytime(schedule.end) })}
-          ></fu-chip>
-          ${more
-            ? html`<fu-chip .label=${t("hero.also_waiting", { count: more })}></fu-chip>`
-            : nothing}
-          ${this.offlineChip()}
-        </div>
+        <h2>
+          ${summary(queue).map(
+            (part, index) => html`${index ? " · " : ""}<span class="part">${part}</span>`,
+          )}
+        </h2>
+        ${this.offline ? html`<div class="chips">${this.offlineChip()}</div>` : nothing}
       </div>
     </section>`;
   }
@@ -186,10 +179,12 @@ export class FuApp extends LitElement {
                 <fu-list .rows=${queue.running.map(runningRow)}></fu-list>`
             : nothing}
           <h2 class="group">${t("section.waiting")}</h2>
-          <fu-list
-            .rows=${queue.waiting.map((item) => waitingRow(item, queue.schedule))}
-            .empty=${t("wait.none")}
-          ></fu-list>
+          ${queue.waiting.length
+            ? queue.waiting.map(
+                (group) =>
+                  html`<fu-list .head=${groupHead(group)} .rows=${groupRows(group)}></fu-list>`,
+              )
+            : html`<fu-list .empty=${t("wait.none")}></fu-list>`}
         </div>
         <div>
           <h2 class="group">${t("section.history")}</h2>

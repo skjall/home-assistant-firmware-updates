@@ -1,103 +1,86 @@
 {
   "hero": {
     "connecting": "Warte auf Home Assistant",
-    "running": "{name} wird aktualisiert",
-    "running_many": "{count} Geräte werden aktualisiert",
-    "waiting": "{count} Update wartet | {count} Updates warten",
-    "up_to_date": "Alle Geräte sind aktuell",
-    "window": "Updates laufen von {start} bis {end}",
-    "always": "Updates laufen jederzeit",
-    "also_waiting": "{count} weiteres wartet | {count} weitere warten",
+    "running": "{count} aktiv",
+    "waiting": "{count} in der Warteschlange",
+    "up_to_date": "Alles aktuell",
+    "window": "Zeitfenster {start}–{end}",
+    "always": "Zeitfenster: immer",
     "offline": "Keine Verbindung zum Add-on"
   },
   "section": {
-    "running": "Wird gerade aktualisiert",
-    "waiting": "Wartet",
-    "history": "Was passiert ist"
+    "running": "Aktiv",
+    "waiting": "Warteschlange",
+    "history": "Verlauf"
   },
   "network": {
     "zigbee": "Zigbee",
     "matter": "Matter"
   },
   "running": {
-    "status": "Wird aktualisiert",
-    "text": "Von Version {from} auf {to}. Das Gerät funktioniert weiter und startet am Ende kurz neu.",
-    "by_hand": "Jemand hat es von Hand in Home Assistant gestartet.",
     "since": "seit {time}",
     "percent": "{percent} %"
   },
   "wait": {
-    "none": "Nichts wartet.",
+    "none": "Keine wartenden Updates",
     "starts": {
-      "status": "Startet jetzt",
-      "text": "Es ist als Nächstes dran."
+      "status": "Startet"
     },
     "outside_window": {
-      "status": "Wartet bis {time}",
-      "text": "Updates starten nur zwischen {start} und {end}."
+      "status": "Außerhalb des Zeitfensters",
+      "at": "Zeitfenster ab {time}"
     },
     "in_use": {
-      "status": "Wartet, solange es benutzt wird",
-      "text": "Das Gerät startet am Ende des Updates neu. Deshalb wartet es, bis niemand es benutzt. Ausschalten musst du es dafür nicht extra."
+      "status": "In Benutzung"
     },
     "network_busy": {
-      "status": "Wartet, bis es dran ist",
-      "text": "Gerade wird ein anderes {network}-Gerät aktualisiert. Dieses folgt, sobald Platz ist, damit das Netz nicht überlastet wird."
+      "status": "Netz belegt"
     },
     "retry": {
-      "status": "Nächster Versuch: {time}",
-      "text": "Der letzte Versuch wurde nicht fertig. Er wird von selbst wiederholt; du musst nichts tun."
+      "status": "Nächster Versuch",
+      "at": "Nächster Versuch {time}"
     },
     "gave_up": {
-      "status": "Wartet auf neuere Firmware",
-      "text": "Das Update ist {count}-mal fehlgeschlagen. Das Gerät behält seine jetzige Firmware; sobald der Hersteller eine neuere anbietet, wird es erneut versucht.",
-      "fix": "Wenn du es früher möchtest: Sorg dafür, dass das Gerät Strom oder frische Batterien hat und nicht weit von deinen anderen Geräten entfernt ist, und starte das Update dann selbst auf seiner Geräteseite in Home Assistant (Tipp auf den Namen)."
+      "status": "Pausiert bis neue Firmware",
+      "fix": "Strom oder Batterien und den Abstand zu anderen Geräten prüfen, dann das Update auf der Geräteseite in Home Assistant von Hand starten."
     },
     "unavailable": {
       "status": "Nicht erreichbar",
-      "text": "Home Assistant erreicht das Gerät gerade nicht. Das Update startet, sobald es wieder da ist.",
-      "fix": "Bleibt es weg, prüf seine Stromversorgung oder Batterien."
+      "fix": "Strom oder Batterien prüfen."
     },
     "disabled": {
-      "status": "Updates ausgeschaltet",
-      "text": "Updates für {network}-Geräte sind in den Einstellungen von Firmware Updates ausgeschaltet.",
-      "fix": "Um es zu aktualisieren, öffne in Home Assistant die Einstellungen von Firmware Updates und stell „{network}-Updates gleichzeitig“ von 0 auf 1."
+      "status": "Deaktiviert (Limit 0)",
+      "fix": "In den Add-on-Optionen „{network}-Updates gleichzeitig“ auf 1 stellen."
     }
   },
   "outcome": {
-    "none": "Bisher ist nichts passiert.",
-    "tried_again": "Es wird von selbst erneut versucht.",
+    "none": "Noch keine Einträge",
     "done": {
-      "status": "Aktualisiert",
-      "text": "Jetzt auf Version {to} (vorher {from})."
+      "status": "Aktualisiert"
     },
     "interrupted": {
-      "status": "Unterbrochen",
-      "text": "Das Update brach ab, bevor es fertig war. Das Gerät funktioniert weiter mit seiner alten Firmware."
+      "status": "Abgebrochen"
     },
     "did_not_start": {
-      "status": "Nicht begonnen",
-      "text": "Das Gerät hat auf das Update nicht reagiert. Es funktioniert weiter wie bisher."
+      "status": "Nicht gestartet"
     },
     "refused": {
-      "status": "Nicht gestartet",
-      "text": "Home Assistant hat das Update nicht gestartet. Das Gerät funktioniert weiter wie bisher."
+      "status": "Abgelehnt"
     },
     "gave_up": {
-      "status": "Pause bis zu neuerer Firmware",
-      "text": "Das Update ist {count}-mal hintereinander fehlgeschlagen, deshalb wird es vorerst nicht mehr versucht. Sobald der Hersteller neuere Firmware anbietet, geht es von selbst weiter."
+      "status": "Aufgegeben"
     }
   },
   "details": {
     "show": "Details",
     "hide": "Details ausblenden",
     "entity": "Entität",
-    "progress": "Fortschritt (%)",
     "attempt": "Versuch",
-    "attempts": "Bisherige Versuche",
-    "versions": "Version",
+    "attempts": "Versuche",
     "reason": "Grund",
-    "message": "Meldung"
+    "message": "Meldung",
+    "started": "Gestartet",
+    "by_hand": "von Hand in Home Assistant"
   },
   "time": {
     "tomorrow": "morgen, {time}",
