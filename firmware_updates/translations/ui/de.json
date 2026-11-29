@@ -42,7 +42,7 @@
     },
     "gave_up": {
       "status": "Pausiert bis neue Firmware",
-      "fix": "Strom oder Batterien und den Abstand zu anderen Geräten prüfen, dann das Update auf der Geräteseite in Home Assistant von Hand starten."
+      "fix": "Früher: Strom oder Batterien und Abstand prüfen, dann das Update auf der Geräteseite von Hand starten."
     },
     "unavailable": {
       "status": "Nicht erreichbar",

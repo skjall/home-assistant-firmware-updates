@@ -42,7 +42,7 @@
     },
     "gave_up": {
       "status": "Paused until new firmware",
-      "fix": "Check power or batteries and the distance to other devices, then start the update by hand on the device page in Home Assistant."
+      "fix": "Sooner: check power or batteries and distance, then start the update by hand on the device page."
     },
     "unavailable": {
       "status": "Not reachable",

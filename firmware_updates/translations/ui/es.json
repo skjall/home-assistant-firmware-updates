@@ -42,7 +42,7 @@
     },
     "gave_up": {
       "status": "En pausa hasta nuevo firmware",
-      "fix": "Comprobar la alimentación o las pilas y la distancia a otros dispositivos; luego iniciar la actualización a mano en la página del dispositivo en Home Assistant."
+      "fix": "Antes: comprobar la alimentación o las pilas y la distancia, luego iniciar la actualización a mano en la página del dispositivo."
     },
     "unavailable": {
       "status": "No disponible",
