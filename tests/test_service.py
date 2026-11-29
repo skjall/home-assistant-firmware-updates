@@ -31,6 +31,8 @@ def options(server: TestServer, data: Path) -> Options:
         supervisor_url=str(server.make_url("")).rstrip("/"),
         supervisor_token=TOKEN,
         data_dir=data,
+        # Any free port: tests may run side by side.
+        port=0,
     )
 
 

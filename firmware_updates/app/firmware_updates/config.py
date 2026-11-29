@@ -46,6 +46,8 @@ class Options:
     concurrency: dict[Protocol, int] = field(
         default_factory=lambda: dict.fromkeys(Protocol, 1)
     )
+    #: The ingress_port in config.yaml: where the Supervisor sends the page.
+    port: int = 8099
     supervisor_url: str = "http://supervisor"
     supervisor_token: str | None = None
     data_dir: Path = DATA_DIR
@@ -85,6 +87,7 @@ def load_options(
             )
             for protocol in Protocol
         },
+        port=int(environ.get("FIRMWARE_UPDATES_PORT", str(defaults.port))),
         supervisor_url=environ.get("SUPERVISOR_URL", defaults.supervisor_url),
         supervisor_token=environ.get("SUPERVISOR_TOKEN"),
         data_dir=Path(environ.get("FIRMWARE_UPDATES_DATA", str(DATA_DIR))),

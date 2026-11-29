@@ -56,6 +56,9 @@ class Engine:
         self._clock = clock
         self._calls: dict[str, asyncio.Task[None]] = {}
         self.wake = asyncio.Event()
+        #: Whether the inventory is Home Assistant's current view; before the
+        #: first read, or once the connection is lost, it says nothing.
+        self.connected = False
         now = clock()
         for record in store.records.values():
             if record.running:
@@ -64,6 +67,24 @@ class Engine:
     def attach(self, actions: Actions) -> None:
         """Act through this connection from now on; calls on the last one are lost."""
         self._actions = actions
+
+    def now(self) -> datetime:
+        """Return the time the queue decides by."""
+        return self._clock()
+
+    def plan(self, now: datetime) -> list[policy.Decision]:
+        """Return what each queued update does now: start, or wait and why.
+
+        step() starts what this says starts, and the page shows the rest, so
+        the two cannot tell different stories.
+        """
+        return policy.plan(
+            self.inventory.targets(),
+            self.store.records,
+            self.options,
+            now,
+            self.inventory.in_use,
+        )
 
     def on_state_changed(self, event: dict[str, Any]) -> None:
         """Take a state_changed event and wake the queue if it matters."""
@@ -79,13 +100,13 @@ class Engine:
         The bridge answers only after Home Assistant accepted the request, so
         without progress the transfer never began.
         """
-        target = self._targets().get(entity_id)
+        target = self.targets_by_id().get(entity_id)
         if target is not None:
             self._settle_failed(target, Outcome.DID_NOT_START, detail)
 
     def report_interrupted(self, entity_ids: Iterable[str], detail: str) -> None:
         """End the running updates of these entities: their bridge went away."""
-        targets = self._targets()
+        targets = self.targets_by_id()
         for entity_id in entity_ids:
             if entity_id in targets:
                 self._settle_failed(targets[entity_id], Outcome.INTERRUPTED, detail)
@@ -100,14 +121,15 @@ class Engine:
         self.store.save()
         self.wake.set()
 
-    def _targets(self) -> dict[str, Target]:
+    def targets_by_id(self) -> dict[str, Target]:
+        """Every update entity the queue follows, by entity id."""
         return {target.entity_id: target for target in self.inventory.targets()}
 
     async def step(self) -> None:
         """Settle what ended, then start what may start."""
         now = self._clock()
         changed = False
-        targets = self._targets()
+        targets = self.targets_by_id()
 
         for record in list(self.store.records.values()):
             changed |= self._follow(record, targets.get(record.entity_id), now)
@@ -117,15 +139,10 @@ class Engine:
                 self.store.records[target.entity_id] = Record(target.entity_id, now)
                 changed = True
 
-        for target in policy.choose(
-            list(targets.values()),
-            self.store.records,
-            self.options,
-            now,
-            self.inventory.in_use,
-        ):
-            self._start(target, now)
-            changed = True
+        for decision in self.plan(now):
+            if decision.reason is policy.Reason.STARTS:
+                self._start(decision.target, now)
+                changed = True
 
         if changed:
             self.store.save()
@@ -151,7 +168,7 @@ class Engine:
             return False
 
         if target.available and target.installed == record.target_version:
-            self._event(record, target, Outcome.DONE, now, record.attempts + 1)
+            self._event(record, target, Outcome.DONE, now, record.attempt)
             del self.store.records[record.entity_id]
             return True
         if target.in_progress:
@@ -229,14 +246,23 @@ class Engine:
         now: datetime,
     ) -> None:
         record.attempts += 1
-        self._event(record, target, outcome, now, record.attempts, detail)
         record.running_since = None
         record.progressed = False
-        if record.attempts >= policy.MAX_ATTEMPTS:
+        exhausted = policy.exhausted(record.attempts)
+        if not exhausted:
+            record.next_attempt = now + policy.backoff(record.attempts)
+        self._event(
+            record,
+            target,
+            outcome,
+            now,
+            record.attempts,
+            detail,
+            retried=not exhausted,
+        )
+        if exhausted:
             record.gave_up = True
             self._event(record, target, Outcome.GAVE_UP, now, record.attempts)
-        else:
-            record.next_attempt = now + policy.backoff(record.attempts)
         _LOGGER.warning(
             "Update of %s did not finish (%s, attempt %d)%s",
             target.name,
@@ -253,6 +279,7 @@ class Engine:
         now: datetime,
         attempt: int,
         detail: str | None = None,
+        retried: bool = False,
     ) -> None:
         self.store.add(
             Event(
@@ -264,6 +291,7 @@ class Engine:
                 target=record.target_version,
                 attempt=attempt,
                 detail=detail,
+                retried=retried,
             )
         )
         if outcome is Outcome.DONE:

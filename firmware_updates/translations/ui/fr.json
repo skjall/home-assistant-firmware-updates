@@ -1,0 +1,106 @@
+{
+  "hero": {
+    "connecting": "En attente de Home Assistant",
+    "running": "Mise à jour de {name}",
+    "running_many": "Mise à jour de {count} appareils",
+    "waiting": "{count} mise à jour en attente | {count} mises à jour en attente",
+    "up_to_date": "Tous les appareils sont à jour",
+    "window": "Les mises à jour ont lieu de {start} à {end}",
+    "always": "Les mises à jour ont lieu à tout moment",
+    "also_waiting": "{count} autre en attente | {count} autres en attente",
+    "offline": "Pas de connexion à l'add-on"
+  },
+  "section": {
+    "running": "En cours",
+    "waiting": "En attente",
+    "history": "Ce qui s'est passé"
+  },
+  "network": {
+    "zigbee": "Zigbee",
+    "matter": "Matter"
+  },
+  "running": {
+    "status": "Mise à jour en cours",
+    "text": "De la version {from} à {to}. L'appareil continue de fonctionner et redémarre brièvement à la fin.",
+    "by_hand": "Quelqu'un l'a lancée à la main dans Home Assistant.",
+    "since": "depuis {time}",
+    "percent": "{percent} %"
+  },
+  "wait": {
+    "none": "Rien n'est en attente.",
+    "starts": {
+      "status": "Démarre maintenant",
+      "text": "C'est son tour."
+    },
+    "outside_window": {
+      "status": "Attend jusqu'à {time}",
+      "text": "Les mises à jour ne démarrent qu'entre {start} et {end}."
+    },
+    "in_use": {
+      "status": "Attend tant qu'il est utilisé",
+      "text": "L'appareil redémarre à la fin de sa mise à jour ; il attend donc que plus personne ne l'utilise. Tu n'as pas besoin de l'éteindre exprès."
+    },
+    "network_busy": {
+      "status": "Attend son tour",
+      "text": "Un autre appareil {network} est en cours de mise à jour. Celui-ci suit dès qu'il y a de la place, pour ne pas surcharger le réseau."
+    },
+    "retry": {
+      "status": "Prochain essai : {time}",
+      "text": "Le dernier essai n'a pas abouti. Il est relancé automatiquement ; tu n'as rien à faire."
+    },
+    "gave_up": {
+      "status": "Attend un firmware plus récent",
+      "text": "La mise à jour a échoué {count} fois. L'appareil garde son firmware actuel ; dès que le fabricant en propose un plus récent, elle est retentée.",
+      "fix": "Si tu la veux plus tôt : vérifie que l'appareil est alimenté ou a des piles neuves et qu'il n'est pas loin de tes autres appareils, puis lance toi-même la mise à jour sur sa page d'appareil dans Home Assistant (touche son nom)."
+    },
+    "unavailable": {
+      "status": "Injoignable",
+      "text": "Home Assistant ne joint pas l'appareil en ce moment. Sa mise à jour démarre dès qu'il est de retour.",
+      "fix": "S'il reste absent, vérifie son alimentation ou ses piles."
+    },
+    "disabled": {
+      "status": "Mises à jour désactivées",
+      "text": "Les mises à jour des appareils {network} sont désactivées dans les paramètres de Firmware Updates.",
+      "fix": "Pour le mettre à jour, ouvre les paramètres de Firmware Updates dans Home Assistant et passe « Mises à jour {network} simultanées » de 0 à 1."
+    }
+  },
+  "outcome": {
+    "none": "Rien ne s'est encore passé.",
+    "tried_again": "Elle sera retentée automatiquement.",
+    "done": {
+      "status": "Mis à jour",
+      "text": "Désormais en version {to} (avant : {from})."
+    },
+    "interrupted": {
+      "status": "Interrompue",
+      "text": "La mise à jour s'est arrêtée avant la fin. L'appareil continue de fonctionner avec son ancien firmware."
+    },
+    "did_not_start": {
+      "status": "N'a pas commencé",
+      "text": "L'appareil n'a pas répondu à la mise à jour. Il continue de fonctionner comme avant."
+    },
+    "refused": {
+      "status": "Non lancée",
+      "text": "Home Assistant n'a pas lancé la mise à jour. L'appareil continue de fonctionner comme avant."
+    },
+    "gave_up": {
+      "status": "En pause jusqu'à un firmware plus récent",
+      "text": "La mise à jour a échoué {count} fois de suite ; elle n'est donc plus tentée pour l'instant. Dès que le fabricant propose un firmware plus récent, elle reprend d'elle-même."
+    }
+  },
+  "details": {
+    "show": "Détails",
+    "hide": "Masquer les détails",
+    "entity": "Entité",
+    "progress": "Progression (%)",
+    "attempt": "Essai",
+    "attempts": "Essais jusqu'ici",
+    "versions": "Version",
+    "reason": "Raison",
+    "message": "Message"
+  },
+  "time": {
+    "tomorrow": "demain, {time}",
+    "yesterday": "hier, {time}"
+  }
+}

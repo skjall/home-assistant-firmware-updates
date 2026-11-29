@@ -43,7 +43,8 @@ def _at(raw: str | None) -> datetime | None:
     return datetime.fromisoformat(raw) if raw else None
 
 
-def _iso(value: datetime | None) -> str | None:
+def iso(value: datetime | None) -> str | None:
+    """Write a moment as stored and as the page receives it."""
     return value.isoformat() if value else None
 
 
@@ -71,17 +72,22 @@ class Record:
         """An attempt is under way."""
         return self.running_since is not None
 
+    @property
+    def attempt(self) -> int:
+        """The number of the attempt under way, or of the next one."""
+        return self.attempts + 1
+
     def to_json(self) -> dict[str, Any]:
         """Return the record as stored."""
         return {
             "entity_id": self.entity_id,
-            "first_seen": _iso(self.first_seen),
+            "first_seen": iso(self.first_seen),
             "attempts": self.attempts,
-            "next_attempt": _iso(self.next_attempt),
-            "running_since": _iso(self.running_since),
+            "next_attempt": iso(self.next_attempt),
+            "running_since": iso(self.running_since),
             "from_version": self.from_version,
             "target_version": self.target_version,
-            "alive_at": _iso(self.alive_at),
+            "alive_at": iso(self.alive_at),
             "progressed": self.progressed,
             "gave_up": self.gave_up,
         }
@@ -118,6 +124,8 @@ class Event:
     attempt: int
     #: Technical detail, shown behind "Details" only.
     detail: str | None = None
+    #: Another attempt follows this failed one by itself.
+    retried: bool = False
 
     def to_json(self) -> dict[str, Any]:
         """Return the event as stored."""
@@ -140,6 +148,7 @@ class Event:
             target=raw.get("target"),
             attempt=int(raw.get("attempt", 0)),
             detail=raw.get("detail"),
+            retried=bool(raw.get("retried", False)),
         )
 
 

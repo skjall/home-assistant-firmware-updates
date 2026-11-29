@@ -16,6 +16,8 @@ def main() -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    # The page asks every few seconds; one line each would bury the log.
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
     _LOGGER.info("Firmware Updates started")
     asyncio.run(run(load_options()))
     return 0

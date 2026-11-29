@@ -7,7 +7,9 @@ what it is handed, so each can be tested on its own.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from enum import StrEnum
 
 from .config import InUse, Options, Protocol, Schedule
 from .inventory import Target
@@ -31,9 +33,51 @@ MAX_ATTEMPTS = len(BACKOFF) + 1
 REBOOT_GRACE = timedelta(minutes=10)
 
 
+class Reason(StrEnum):
+    """Why a pending update starts now, or what it waits for.
+
+    The page turns each into everyday words, so a new reason is a new member
+    here, the check in plan() that yields it, its words under wait.<reason>
+    in every translations/ui file, and its look in the page's fu-entry.ts
+    (with the Reason type in api.ts). A test holds the words to this list.
+    """
+
+    #: Nothing holds it back: it is started on this step.
+    STARTS = "starts"
+    #: Its network is set to update no device at all.
+    DISABLED = "disabled"
+    #: Every attempt failed; it waits for newer firmware.
+    GAVE_UP = "gave_up"
+    #: Home Assistant cannot reach the device or its bridge right now.
+    UNAVAILABLE = "unavailable"
+    #: An attempt failed and the wait before the next one has not ended.
+    RETRY = "retry"
+    #: The schedule lets no update begin now.
+    OUTSIDE_WINDOW = "outside_window"
+    #: Its network already runs as many updates as it may.
+    NETWORK_BUSY = "network_busy"
+    #: The device is being used, and the options say to wait for that.
+    IN_USE = "in_use"
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """One pending update and why it starts or waits."""
+
+    target: Target
+    reason: Reason
+    #: The earliest moment it may start, where the rules can tell.
+    at: datetime | None = None
+
+
 def backoff(attempts: int) -> timedelta:
     """Return the wait after this many failed attempts."""
     return BACKOFF[min(max(attempts, 1), len(BACKOFF)) - 1]
+
+
+def exhausted(attempts: int) -> bool:
+    """Whether this many failed attempts mean no further one follows."""
+    return attempts >= MAX_ATTEMPTS
 
 
 def window_open(now: time, start: time, end: time) -> bool:
@@ -56,53 +100,75 @@ def may_start(options: Options, now: datetime) -> bool:
     return window_open(now.time(), options.window_start, options.window_end)
 
 
-def due(record: Record | None, now: datetime) -> bool:
-    """Whether a device's next attempt may happen now."""
-    if record is None:
-        return True
-    if record.gave_up or record.running:
-        return False
-    return record.next_attempt is None or record.next_attempt <= now
+def next_start(options: Options, after: datetime) -> datetime:
+    """Return the first moment from after on at which an update may begin.
+
+    A closed window opens next at its start time, today if that is still
+    ahead, otherwise tomorrow.
+    """
+    if may_start(options, after):
+        return after
+    opening = datetime.combine(after.date(), options.window_start, after.tzinfo)
+    if opening <= after:
+        opening += timedelta(days=1)
+    return opening
+
+
+def running(target: Target, record: Record | None) -> bool:
+    """Whether an update runs on the device, started by the queue or by hand.
+
+    An update the user started by hand loads the network just the same.
+    """
+    return target.in_progress or (record is not None and record.running)
+
+
+def queued(target: Target, record: Record | None) -> bool:
+    """Whether a device has its place in the queue.
+
+    While a device is away, Home Assistant cannot say whether its update is
+    still offered; the device keeps its place, as the queue keeps its record.
+    """
+    return target.pending or (record is not None and not target.available)
 
 
 def busy(
     targets: Iterable[Target], records: Mapping[str, Record]
 ) -> dict[Protocol, int]:
-    """How many updates run per network: everything in progress, ours or not.
-
-    An update the user started by hand loads the network just the same, so it
-    counts against the limit.
-    """
-    running: dict[Protocol, set[str]] = {protocol: set() for protocol in Protocol}
+    """How many updates run per network: everything in progress, ours or not."""
+    counts = dict.fromkeys(Protocol, 0)
     for target in targets:
-        record = records.get(target.entity_id)
-        if target.in_progress or (record is not None and record.running):
-            running[target.protocol].add(target.entity_id)
-    return {protocol: len(ids) for protocol, ids in running.items()}
+        if running(target, records.get(target.entity_id)):
+            counts[target.protocol] += 1
+    return counts
 
 
-def choose(
+def plan(
     targets: list[Target],
     records: Mapping[str, Record],
     options: Options,
     now: datetime,
     in_use: Callable[[str | None], bool],
-) -> list[Target]:
-    """Return the updates to start now, oldest first, within each limit."""
-    if not may_start(options, now):
-        return []
+) -> list[Decision]:
+    """Decide for every queued update that is not running, oldest first.
+
+    The queue starts exactly those whose reason is STARTS.
+
+    The first rule that holds an update back is its reason; the order puts
+    what lasts longest first, so the reason also tells when it may start. An
+    update passing every rule starts and takes its network's free slot from
+    the ones behind it.
+    """
+    open_now = may_start(options, now)
     free = {
         protocol: options.concurrency[protocol] - count
         for protocol, count in busy(targets, records).items()
     }
-    waiting = sorted(
+    queue = sorted(
         (
             target
             for target in targets
-            if target.pending
-            and target.available
-            and not target.in_progress
-            and due(records.get(target.entity_id), now)
+            if queued(target, records.get(target.entity_id))
+            and not running(target, records.get(target.entity_id))
         ),
         key=lambda target: (
             records[target.entity_id].first_seen
@@ -111,12 +177,31 @@ def choose(
             target.entity_id,
         ),
     )
-    chosen: list[Target] = []
-    for target in waiting:
-        if free[target.protocol] <= 0:
-            continue
-        if options.devices_in_use is InUse.WAIT and in_use(target.device_id):
-            continue
-        chosen.append(target)
-        free[target.protocol] -= 1
-    return chosen
+    decisions: list[Decision] = []
+    for target in queue:
+        record = records.get(target.entity_id)
+        if options.concurrency[target.protocol] <= 0:
+            decision = Decision(target, Reason.DISABLED)
+        elif record is not None and record.gave_up:
+            decision = Decision(target, Reason.GAVE_UP)
+        elif not target.available:
+            decision = Decision(target, Reason.UNAVAILABLE)
+        elif (
+            record is not None
+            and record.next_attempt is not None
+            and record.next_attempt > now
+        ):
+            decision = Decision(
+                target, Reason.RETRY, next_start(options, record.next_attempt)
+            )
+        elif not open_now:
+            decision = Decision(target, Reason.OUTSIDE_WINDOW, next_start(options, now))
+        elif free[target.protocol] <= 0:
+            decision = Decision(target, Reason.NETWORK_BUSY)
+        elif options.devices_in_use is InUse.WAIT and in_use(target.device_id):
+            decision = Decision(target, Reason.IN_USE)
+        else:
+            decision = Decision(target, Reason.STARTS, now)
+            free[target.protocol] -= 1
+        decisions.append(decision)
+    return decisions

@@ -1,0 +1,232 @@
+"""HTTP server behind Home Assistant's ingress.
+
+Only the Supervisor's ingress proxy may talk to the add-on: the page shows the
+names of the devices in the home, and ingress is where Home Assistant checks
+that the viewer is logged in. Requests from anywhere else are refused.
+
+The page only shows; nothing here changes the queue. Every decision it shows
+comes from the engine, the policy and the store, so the page and the queue
+cannot disagree about why a device waits.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+from collections.abc import Awaitable, Callable
+from datetime import time
+from pathlib import Path
+from typing import Any
+
+from aiohttp import web
+
+from .. import policy
+from ..config import Options
+from ..engine import Engine
+from ..inventory import Target
+from ..store import Event, Record, iso
+
+#: The Supervisor's ingress proxy connects from this network.
+INGRESS_NETWORK = ipaddress.ip_network("172.30.32.0/23")
+
+STATIC = Path(__file__).parent / "static"
+TRANSLATIONS = Path(__file__).resolve().parents[3] / "translations" / "ui"
+
+#: Enough for the last few nights; the store keeps more for a longer look back.
+HISTORY_SHOWN = 100
+
+ENGINE: web.AppKey[Engine] = web.AppKey("engine", Engine)
+TRUST_ALL: web.AppKey[bool] = web.AppKey("trust_all", bool)
+TRANSLATION_DIR: web.AppKey[Path] = web.AppKey("translations", Path)
+BUILD: web.AppKey[str | None] = web.AppKey("build")
+
+Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
+
+
+@web.middleware
+async def ingress_only(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """Refuse every request that does not come through ingress."""
+    if not request.app[TRUST_ALL]:
+        try:
+            allowed = ipaddress.ip_address(request.remote or "") in INGRESS_NETWORK
+        except ValueError:
+            allowed = False
+        if not allowed:
+            raise web.HTTPForbidden(text="Open Firmware Updates from Home Assistant.")
+    return await handler(request)
+
+
+@web.middleware
+async def revalidate(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """Make browsers ask again before reusing the page or its files.
+
+    The companion apps keep cached files across updates of the add-on
+    otherwise and go on showing the old page. The files are small and the
+    answer to a repeated question is a cheap "not modified".
+    """
+    response = await handler(request)
+    if not request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+def _hhmm(value: time) -> str:
+    return value.strftime("%H:%M")
+
+
+def _device(target: Target) -> dict[str, Any]:
+    return {
+        "entity_id": target.entity_id,
+        "device_id": target.device_id,
+        "name": target.name,
+        "protocol": str(target.protocol),
+    }
+
+
+def schedule(options: Options) -> dict[str, Any]:
+    """When updates may start."""
+    return {
+        "mode": str(options.schedule),
+        "start": _hhmm(options.window_start),
+        "end": _hhmm(options.window_end),
+    }
+
+
+def running(target: Target, record: Record | None) -> dict[str, Any]:
+    """One update in progress, the queue's or one started by hand."""
+    if record is None or not record.running:
+        return {
+            **_device(target),
+            "installed": target.installed,
+            "latest": target.latest,
+            "progress": target.progress,
+            "since": None,
+            "attempt": None,
+            "by_hand": True,
+        }
+    # The versions the attempt began with: an entity may already report the
+    # new version as installed while the device restarts.
+    return {
+        **_device(target),
+        "installed": record.from_version,
+        "latest": record.target_version,
+        "progress": target.progress,
+        "since": iso(record.running_since),
+        "attempt": record.attempt,
+        "by_hand": False,
+    }
+
+
+def waiting(decision: policy.Decision, record: Record | None) -> dict[str, Any]:
+    """One pending update and what it waits for."""
+    target = decision.target
+    return {
+        **_device(target),
+        "installed": target.installed,
+        "latest": target.latest,
+        "reason": str(decision.reason),
+        "at": iso(decision.at),
+        "attempts": record.attempts if record else 0,
+    }
+
+
+def happened(event: Event, target: Target | None) -> dict[str, Any]:
+    """One finished attempt; named as the device is called today, if it still is."""
+    return {
+        "entity_id": event.entity_id,
+        "device_id": target.device_id if target else None,
+        "name": target.name if target else event.name,
+        "outcome": str(event.outcome),
+        "at": event.at.isoformat(),
+        "installed": event.installed,
+        "target": event.target,
+        "attempt": event.attempt,
+        "detail": event.detail,
+        "retried": event.retried,
+    }
+
+
+def queue_view(engine: Engine) -> dict[str, Any]:
+    """Everything the page shows, in one answer."""
+    now = engine.now()
+    targets = engine.targets_by_id()
+    records = engine.store.records
+    return {
+        "now": now.isoformat(),
+        "connected": engine.connected,
+        "schedule": schedule(engine.options),
+        "running": [
+            running(target, records.get(entity_id))
+            for entity_id, target in targets.items()
+            if policy.running(target, records.get(entity_id))
+        ],
+        "waiting": [
+            waiting(decision, records.get(decision.target.entity_id))
+            for decision in engine.plan(now)
+        ],
+        "history": [
+            happened(event, targets.get(event.entity_id))
+            for event in reversed(engine.store.history[-HISTORY_SHOWN:])
+        ],
+    }
+
+
+async def index(request: web.Request) -> web.StreamResponse:
+    """Serve the single page; its assets are relative to the ingress path."""
+    return web.FileResponse(STATIC / "index.html")
+
+
+async def queue(request: web.Request) -> web.Response:
+    """Return what runs, what waits and why, and what happened."""
+    return web.json_response(
+        {**queue_view(request.app[ENGINE]), "build": request.app[BUILD]}
+    )
+
+
+async def languages(request: web.Request) -> web.Response:
+    """Return the languages the page is translated into."""
+    directory = request.app[TRANSLATION_DIR]
+    return web.json_response(sorted(p.stem for p in directory.glob("*.json")))
+
+
+async def translation(request: web.Request) -> web.StreamResponse:
+    """Return the words of the page in one language."""
+    language = request.match_info["language"]
+    if not language.isalpha() or len(language) > 5:
+        raise web.HTTPNotFound()
+    path = request.app[TRANSLATION_DIR] / f"{language}.json"
+    if not path.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(path)
+
+
+def page_version(static: Path = STATIC) -> str | None:
+    """Return the version the page's bundle is named with, as the build names it.
+
+    A page left open across an update compares it with its own and reloads.
+    """
+    bundle = static / "app.js"
+    if not bundle.is_file():
+        return None
+    return hashlib.sha256(bundle.read_bytes()).hexdigest()[:12]
+
+
+def create_app(
+    engine: Engine,
+    *,
+    trust_all: bool = False,
+    translations: Path = TRANSLATIONS,
+) -> web.Application:
+    """Build the web application; ``trust_all`` lifts the ingress check."""
+    app = web.Application(middlewares=[ingress_only, revalidate])
+    app[ENGINE] = engine
+    app[TRUST_ALL] = trust_all
+    app[TRANSLATION_DIR] = translations
+    app[BUILD] = page_version(STATIC)
+    app.router.add_get("/", index)
+    app.router.add_get("/api/queue", queue)
+    app.router.add_get("/api/languages", languages)
+    app.router.add_get("/api/i18n/{language}", translation)
+    if STATIC.is_dir():
+        app.router.add_static("/static", STATIC)
+    return app

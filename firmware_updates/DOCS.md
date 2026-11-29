@@ -36,6 +36,23 @@ you could from the device page, and then tries once more.
 An update you start yourself in Home Assistant counts as well: while it runs,
 the add-on starts nothing else on that network.
 
+## The page
+
+Open **Firmware Updates** in the sidebar to see what the add-on is doing:
+
+- **Updating now**: the devices being updated, with how far each one is
+  where the device tells.
+- **Waiting**: every device with an update still to come, in the order of
+  its turn, and what it waits for: the time window, its turn on the network,
+  a device in use, the next try after one that did not finish, newer
+  firmware, a device Home Assistant cannot reach, or a network set to 0
+  updates at once.
+- **What happened**: the recent updates, done or not, and whether the add-on
+  tries again by itself.
+
+The page only shows; it changes nothing. What Zigbee2MQTT or Home Assistant
+said about a failed update is under **Details**.
+
 ## Options
 
 | Option | Default | What it does |

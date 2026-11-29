@@ -28,6 +28,13 @@ IN_USE: dict[str, frozenset[str]] = {
 }
 
 
+def _percent(raw: Any) -> float | None:
+    """Read a percentage; an entity that cannot tell how far it is reports none."""
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        return None
+    return float(raw)
+
+
 @dataclass(frozen=True, slots=True)
 class Target:
     """One device's firmware update, as Home Assistant reports it right now."""
@@ -43,6 +50,8 @@ class Target:
     available: bool
     pending: bool
     in_progress: bool
+    #: How far a running transfer is, in percent, where the entity tells.
+    progress: float | None = None
 
 
 @dataclass(slots=True)
@@ -163,6 +172,7 @@ class Inventory:
             available=value in ("on", "off"),
             pending=value == "on",
             in_progress=bool(attributes.get("in_progress")),
+            progress=_percent(attributes.get("update_percentage")),
         )
 
     def _name(self, entity_id: str, attributes: Mapping[str, Any]) -> str:

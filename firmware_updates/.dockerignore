@@ -1,0 +1,3 @@
+frontend/node_modules
+app/firmware_updates/web/static
+**/__pycache__

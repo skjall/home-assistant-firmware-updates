@@ -38,6 +38,7 @@ def test_every_option_is_read(tmp_path: Path) -> None:
             "SUPERVISOR_TOKEN": "token",
             "SUPERVISOR_URL": "http://supervisor.test",
             "FIRMWARE_UPDATES_DATA": str(tmp_path),
+            "FIRMWARE_UPDATES_PORT": "8100",
         },
     )
 
@@ -47,6 +48,7 @@ def test_every_option_is_read(tmp_path: Path) -> None:
     assert options.concurrency == {Protocol.ZIGBEE: 2, Protocol.MATTER: 0}
     assert options.core_websocket_url == "ws://supervisor.test/core/websocket"
     assert options.data_dir == tmp_path
+    assert options.port == 8100
 
 
 def test_the_defaults_are_the_ones_the_supervisor_writes(tmp_path: Path) -> None:
