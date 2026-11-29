@@ -5,6 +5,7 @@
   "packages": {
     ".": {
       "changelog-path": "firmware_updates/CHANGELOG.md",
+      "initial-version": "0.1.0",
       "include-component-in-tag": false,
       "extra-files": [
         {
