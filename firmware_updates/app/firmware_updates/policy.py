@@ -31,6 +31,12 @@ MAX_ATTEMPTS = len(BACKOFF) + 1
 #: How long an update may look away (unavailable) before it counts as
 #: interrupted: a device restarts at the end of every update.
 REBOOT_GRACE = timedelta(minutes=10)
+#: How long a transfer that has shown progress may stop showing it before it
+#: counts as interrupted. A Matter device reports its own update state, and
+#: right after the request it drops "in progress" for a moment while the
+#: transfer goes on; freeing its slot then starts a second transfer on the
+#: same network.
+STALL_GRACE = timedelta(minutes=2)
 
 
 class Reason(StrEnum):

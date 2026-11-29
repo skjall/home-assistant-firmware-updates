@@ -196,9 +196,34 @@ async def test_a_transfer_that_stops_halfway_is_interrupted(
 
     home.set(light, in_progress=False, update_percentage=None)
     await queue.step()
+    assert queue.outcomes() == []
+
+    queue.clock.advance(seconds=policy.STALL_GRACE.total_seconds() + 1)
+    await queue.step()
 
     assert queue.outcomes() == ["interrupted"]
     assert queue.store.records[light].attempts == 1
+
+
+async def test_a_moment_without_progress_keeps_the_slot(
+    home: FakeHome, queue: Queue
+) -> None:
+    """Matter drops "in progress" right after the start; the transfer goes on."""
+    first = home.matter("Office Plug")
+    second = home.matter("Kitchen Plug")
+    await queue.step()
+    (started,) = home.installs
+    home.set(started, in_progress=True, update_percentage=1)
+    await queue.step()
+
+    home.set(started, in_progress=False)
+    await queue.step()
+    home.set(started, in_progress=True, update_percentage=9)
+    await queue.step()
+
+    assert queue.outcomes() == []
+    assert home.installs == [started]
+    assert {first, second} - {started}
 
 
 async def test_the_restart_at_the_end_is_not_a_failure(

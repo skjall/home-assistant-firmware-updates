@@ -190,8 +190,10 @@ class Engine:
                 return True
             return False
         if record.progressed:
-            self._fail(record, target, Outcome.INTERRUPTED, None, now)
-            return True
+            if quiet > policy.STALL_GRACE:
+                self._fail(record, target, Outcome.INTERRUPTED, None, now)
+                return True
+            return False
         if quiet > NETWORKS[target.protocol].start_grace:
             self._fail(record, target, Outcome.DID_NOT_START, None, now)
             return True
