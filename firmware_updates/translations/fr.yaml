@@ -1,0 +1,19 @@
+configuration:
+  schedule:
+    name: "Quand mettre à jour"
+    description: "« window » ne lance les mises à jour qu'entre l'heure de début et l'heure de fin ci-dessous, « always » les lance dès qu'elles sont proposées. Une mise à jour commencée est toujours menée à son terme."
+  window_start:
+    name: "Heure de début"
+    description: "L'heure (HH:MM) à partir de laquelle les mises à jour peuvent commencer."
+  window_end:
+    name: "Heure de fin"
+    description: "L'heure (HH:MM) après laquelle aucune nouvelle mise à jour ne commence. Elle peut précéder l'heure de début, pour une plage qui passe minuit ; la même heure que le début signifie toute la journée."
+  devices_in_use:
+    name: "Appareils en cours d'utilisation"
+    description: "Un appareil redémarre à la fin de sa mise à jour : une lampe allumée s'éteint donc un instant. « wait » reporte la mise à jour jusqu'à ce que l'appareil ne soit plus utilisé ; « update » n'attend pas."
+  zigbee_concurrency:
+    name: "Mises à jour Zigbee simultanées"
+    description: "Combien d'appareils Zigbee sont mis à jour en même temps. Chaque mise à jour ralentit tout le réseau Zigbee ; 1 est le choix sûr, 0 ne met à jour aucun appareil Zigbee."
+  matter_concurrency:
+    name: "Mises à jour Matter simultanées"
+    description: "Combien d'appareils Matter sont mis à jour en même temps. 1 est le choix sûr, 0 ne met à jour aucun appareil Matter."

@@ -1,0 +1,75 @@
+"""The add-on staying connected, end to end against a fake Home Assistant."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import pytest
+from aiohttp.test_utils import TestServer
+
+from firmware_updates import service
+from firmware_updates.config import Options, Schedule
+
+from .conftest import FakeHome
+from .fake_websocket import TOKEN, FakeCore
+
+Server = Callable[..., Awaitable[TestServer]]
+
+
+class Stop(Exception):
+    """Ends the otherwise endless reconnect loop."""
+
+
+async def stop(_seconds: float) -> None:
+    raise Stop
+
+
+def options(server: TestServer, data: Path) -> Options:
+    return Options(
+        schedule=Schedule.ALWAYS,
+        supervisor_url=str(server.make_url("")).rstrip("/"),
+        supervisor_token=TOKEN,
+        data_dir=data,
+    )
+
+
+async def test_the_add_on_connects_reads_and_starts_an_update(
+    home: FakeHome,
+    aiohttp_server: Server,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    light = home.zigbee("Hall Light")
+    core = FakeCore(home)
+    server = await aiohttp_server(core.app())
+    monkeypatch.setattr(service, "TICK", 0.01)
+    monkeypatch.setattr(service.asyncio, "sleep", stop)
+
+    with pytest.raises(Stop):
+        await service.run(options(server, tmp_path))
+
+    installs = [c for c in core.received if c["type"] == "call_service"]
+    assert [c["target"]["entity_id"] for c in installs] == [light]
+    assert (tmp_path / "queue.json").exists()
+
+
+async def test_an_unreachable_home_assistant_is_tried_again(
+    aiohttp_server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from aiohttp import web
+
+    server = await aiohttp_server(web.Application())
+    monkeypatch.setattr(service.asyncio, "sleep", stop)
+
+    with pytest.raises(Stop):
+        await service.run(options(server, tmp_path))
+
+
+async def test_without_a_token_it_is_not_an_add_on(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="SUPERVISOR_TOKEN"):
+        await service.run(Options(data_dir=tmp_path))
+
+
+def test_local_now_carries_a_time_zone() -> None:
+    assert service.local_now().tzinfo is not None

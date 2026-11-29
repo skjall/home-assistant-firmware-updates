@@ -1,0 +1,157 @@
+"""What Home Assistant says about firmware updates, read into targets.
+
+Home Assistant is the only source of truth for whether an update is pending
+or running: its update entity carries the installed and the latest version and
+whether a transfer is in progress. Nothing here is remembered between reads.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from .config import Protocol
+from .protocols import NETWORKS, Entry
+
+State = Mapping[str, Any]
+
+# The states in which a device is being used: an update ends with the device
+# restarting, which a lamp that is on shows as going dark.
+IN_USE: dict[str, frozenset[str]] = {
+    "light": frozenset({"on"}),
+    "switch": frozenset({"on"}),
+    "fan": frozenset({"on"}),
+    "cover": frozenset({"opening", "closing"}),
+    "valve": frozenset({"opening", "closing"}),
+    "media_player": frozenset({"playing"}),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Target:
+    """One device's firmware update, as Home Assistant reports it right now."""
+
+    entity_id: str
+    device_id: str | None
+    protocol: Protocol
+    name: str
+    installed: str | None
+    latest: str | None
+    #: Home Assistant can say something about the update right now; while
+    #: the device or its bridge is away it cannot, and nothing is concluded.
+    available: bool
+    pending: bool
+    in_progress: bool
+
+
+@dataclass(slots=True)
+class Inventory:
+    """The registries and the states, enough to name and judge every target."""
+
+    entities: dict[str, Entry] = field(default_factory=dict)
+    devices: dict[str, Entry] = field(default_factory=dict)
+    states: dict[str, State] = field(default_factory=dict)
+
+    def replace(
+        self,
+        entities: Iterable[Entry],
+        devices: Iterable[Entry],
+        states: Iterable[State],
+    ) -> None:
+        """Take a fresh snapshot of the three lists Home Assistant returns.
+
+        State changes keep arriving while the snapshot is read, so a state
+        newer than the snapshot's is kept: losing an update's "in progress"
+        would free its slot for a second transfer.
+        """
+        self.entities = {str(entity["entity_id"]): entity for entity in entities}
+        self.devices = {str(device["id"]): device for device in devices}
+        fresh: dict[str, State] = {}
+        for state in states:
+            entity_id = str(state["entity_id"])
+            known = self.states.get(entity_id)
+            if known is not None and str(known.get("last_updated", "")) > str(
+                state.get("last_updated", "")
+            ):
+                fresh[entity_id] = known
+            else:
+                fresh[entity_id] = state
+        self.states = fresh
+
+    def set_state(self, entity_id: str, state: State | None) -> None:
+        """Take one state change; None means the entity is gone."""
+        if state is None:
+            self.states.pop(entity_id, None)
+        else:
+            self.states[entity_id] = state
+
+    def protocol(self, entity_id: str) -> Protocol | None:
+        """Return the network an update entity's transfer travels over, if ours."""
+        entity = self.entities.get(entity_id)
+        if entity is None or not entity_id.startswith("update."):
+            return None
+        device = self.devices.get(str(entity.get("device_id")))
+        for network in NETWORKS.values():
+            if network.matches(entity, device):
+                return network.protocol
+        return None
+
+    def targets(self) -> list[Target]:
+        """Return every Zigbee and Matter update entity in the registry."""
+        found: list[Target] = []
+        for entity_id in sorted(self.entities):
+            protocol = self.protocol(entity_id)
+            if protocol is not None:
+                found.append(self._target(entity_id, protocol))
+        return found
+
+    def _target(self, entity_id: str, protocol: Protocol) -> Target:
+        entity = self.entities[entity_id]
+        state = self.states.get(entity_id) or {}
+        attributes: Mapping[str, Any] = state.get("attributes") or {}
+        value = state.get("state")
+        return Target(
+            entity_id=entity_id,
+            device_id=entity.get("device_id"),
+            protocol=protocol,
+            name=self._name(entity_id, attributes),
+            installed=attributes.get("installed_version"),
+            latest=attributes.get("latest_version"),
+            # An update entity is "on" while a newer version is offered and
+            # not skipped, "off" otherwise; anything else means unknown.
+            available=value in ("on", "off"),
+            pending=value == "on",
+            in_progress=bool(attributes.get("in_progress")),
+        )
+
+    def _name(self, entity_id: str, attributes: Mapping[str, Any]) -> str:
+        """Return the name the user gave the device, else the one it came with."""
+        device = self.devices.get(str(self.entities[entity_id].get("device_id")))
+        if device:
+            name = device.get("name_by_user") or device.get("name")
+            if name:
+                return str(name)
+        return str(attributes.get("friendly_name") or entity_id)
+
+    def in_use(self, device_id: str | None) -> bool:
+        """Whether any part of the device is being used right now.
+
+        Settings and diagnostics (a child lock, an indicator LED) are
+        switches as well, but one that is on says nothing about use; neither
+        does a disabled entity.
+        """
+        if device_id is None:
+            return False
+        for entity_id, entity in self.entities.items():
+            if (
+                entity.get("device_id") != device_id
+                or entity.get("entity_category")
+                or entity.get("disabled_by")
+            ):
+                continue
+            busy = IN_USE.get(entity_id.split(".", 1)[0])
+            state = self.states.get(entity_id)
+            if busy and state is not None and state.get("state") in busy:
+                return True
+        return False

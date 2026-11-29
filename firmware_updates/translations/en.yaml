@@ -1,0 +1,19 @@
+configuration:
+  schedule:
+    name: "When to update"
+    description: "\"window\" starts updates only between the start and end time below, \"always\" starts them as soon as they are offered. An update that has begun is always finished."
+  window_start:
+    name: "Start time"
+    description: "The time (HH:MM) from which updates may start."
+  window_end:
+    name: "End time"
+    description: "The time (HH:MM) after which no new update starts. It may be earlier than the start time, for a window across midnight; the same time as the start means the whole day."
+  devices_in_use:
+    name: "Devices in use"
+    description: "A device restarts at the end of its update, so a light that is on goes dark for a moment. \"wait\" postpones the update until the device is no longer in use; \"update\" does not wait."
+  zigbee_concurrency:
+    name: "Zigbee updates at once"
+    description: "How many Zigbee devices are updated at the same time. Every update slows the whole Zigbee network down; 1 is the safe choice, 0 updates no Zigbee device."
+  matter_concurrency:
+    name: "Matter updates at once"
+    description: "How many Matter devices are updated at the same time. 1 is the safe choice, 0 updates no Matter device."

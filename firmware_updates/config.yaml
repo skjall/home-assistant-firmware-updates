@@ -9,5 +9,17 @@ arch:
 init: false
 ingress: true
 homeassistant_api: true
-options: {}
-schema: {}
+options:
+  schedule: window
+  window_start: "01:00"
+  window_end: "06:00"
+  devices_in_use: wait
+  zigbee_concurrency: 1
+  matter_concurrency: 1
+schema:
+  schedule: list(window|always)
+  window_start: match(^([01]\d|2[0-3]):[0-5]\d$)
+  window_end: match(^([01]\d|2[0-3]):[0-5]\d$)
+  devices_in_use: list(wait|update)
+  zigbee_concurrency: int(0,)
+  matter_concurrency: int(0,)

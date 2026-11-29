@@ -1,0 +1,19 @@
+configuration:
+  schedule:
+    name: "Wann aktualisieren"
+    description: "„window“ startet Updates nur zwischen der Start- und Endzeit unten, „always“ startet sie, sobald sie angeboten werden. Ein begonnenes Update wird immer zu Ende geführt."
+  window_start:
+    name: "Startzeit"
+    description: "Die Uhrzeit (HH:MM), ab der Updates starten dürfen."
+  window_end:
+    name: "Endzeit"
+    description: "Die Uhrzeit (HH:MM), nach der kein neues Update mehr startet. Sie darf vor der Startzeit liegen, für ein Zeitfenster über Mitternacht; dieselbe Uhrzeit wie der Start bedeutet den ganzen Tag."
+  devices_in_use:
+    name: "Geräte in Benutzung"
+    description: "Ein Gerät startet am Ende seines Updates neu, eine eingeschaltete Lampe geht also kurz aus. „wait“ verschiebt das Update, bis das Gerät nicht mehr benutzt wird; „update“ wartet nicht."
+  zigbee_concurrency:
+    name: "Zigbee-Updates gleichzeitig"
+    description: "Wie viele Zigbee-Geräte gleichzeitig aktualisiert werden. Jedes Update bremst das ganze Zigbee-Netz; 1 ist die sichere Wahl, 0 aktualisiert kein Zigbee-Gerät."
+  matter_concurrency:
+    name: "Matter-Updates gleichzeitig"
+    description: "Wie viele Matter-Geräte gleichzeitig aktualisiert werden. 1 ist die sichere Wahl, 0 aktualisiert kein Matter-Gerät."

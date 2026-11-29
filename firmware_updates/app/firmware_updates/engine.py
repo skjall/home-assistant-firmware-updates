@@ -1,0 +1,244 @@
+"""The queue: follows every pending update and starts the next when allowed.
+
+Each step compares what Home Assistant reports with what the store remembers,
+settles the attempts that ended, and starts what the policy chooses. Steps
+run on every relevant state change and on a timer, so a missed event only
+delays a decision, never loses it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any, Protocol
+
+from . import policy
+from .config import Options
+from .homeassistant import ConnectionLost, Refused
+from .inventory import IN_USE, Inventory, Target
+from .protocols import NETWORKS
+from .store import Event, Outcome, Record, Store
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class Actions(Protocol):
+    """The two things the queue does to Home Assistant."""
+
+    async def install(self, entity_id: str) -> None:
+        """Start an update; for Matter, return when it has ended."""
+
+    async def interview(self, device_id: str) -> None:
+        """Have a device read again, for a network that knows "not ready"."""
+
+
+class Engine:
+    """Decides and acts; Home Assistant is attached once it is reachable."""
+
+    def __init__(
+        self,
+        options: Options,
+        store: Store,
+        clock: Callable[[], datetime],
+    ) -> None:
+        """Resume what the store remembers.
+
+        An attempt that was running when the add-on stopped is followed on
+        from now: the grace periods start again, so a restart alone never
+        counts against a device.
+        """
+        self.options = options
+        self.store = store
+        self.inventory = Inventory()
+        self._actions: Actions | None = None
+        self._clock = clock
+        self._calls: dict[str, asyncio.Task[None]] = {}
+        self.wake = asyncio.Event()
+        now = clock()
+        for record in store.records.values():
+            if record.running:
+                record.alive_at = now
+
+    def attach(self, actions: Actions) -> None:
+        """Act through this connection from now on; calls on the last one are lost."""
+        self._actions = actions
+
+    def on_state_changed(self, event: dict[str, Any]) -> None:
+        """Take a state_changed event and wake the queue if it matters."""
+        data = event.get("data") or {}
+        entity_id = str(data.get("entity_id"))
+        self.inventory.set_state(entity_id, data.get("new_state"))
+        if entity_id.split(".", 1)[0] in ("update", *IN_USE):
+            self.wake.set()
+
+    async def step(self) -> None:
+        """Settle what ended, then start what may start."""
+        now = self._clock()
+        changed = False
+        targets = {target.entity_id: target for target in self.inventory.targets()}
+
+        for record in list(self.store.records.values()):
+            changed |= self._follow(record, targets.get(record.entity_id), now)
+
+        for target in targets.values():
+            if target.pending and target.entity_id not in self.store.records:
+                self.store.records[target.entity_id] = Record(target.entity_id, now)
+                changed = True
+
+        for target in policy.choose(
+            list(targets.values()),
+            self.store.records,
+            self.options,
+            now,
+            self.inventory.in_use,
+        ):
+            self._start(target, now)
+            changed = True
+
+        if changed:
+            self.store.save()
+
+    def _follow(self, record: Record, target: Target | None, now: datetime) -> bool:
+        """Settle one record against what Home Assistant reports; True if changed."""
+        if target is None:
+            # The device is gone from Home Assistant's registry, and its turn
+            # with it.
+            del self.store.records[record.entity_id]
+            return True
+        if not record.running:
+            if not target.available:
+                # A restart of Home Assistant or of the bridge: nothing is
+                # known, so the attempts and the waits stay as they are.
+                return False
+            new_firmware = record.gave_up and target.latest != record.target_version
+            if not target.pending or new_firmware:
+                # Installed by hand, skipped, or a newer firmware that deserves
+                # a fresh set of attempts.
+                del self.store.records[record.entity_id]
+                return True
+            return False
+
+        if target.available and target.installed == record.target_version:
+            self._event(record, target, Outcome.DONE, now, record.attempts + 1)
+            del self.store.records[record.entity_id]
+            return True
+        if target.in_progress:
+            record.alive_at = now
+            record.progressed = True
+            return False
+        call = self._calls.get(record.entity_id)
+        if call is not None and not call.done():
+            # Home Assistant is still carrying out the request.
+            record.alive_at = now
+            return False
+
+        assert record.alive_at is not None
+        quiet = now - record.alive_at
+        if not target.available:
+            # Every update ends with a restart; only a long absence is a failure.
+            if quiet > policy.REBOOT_GRACE:
+                self._fail(record, target, Outcome.INTERRUPTED, None, now)
+                return True
+            return False
+        if record.progressed:
+            self._fail(record, target, Outcome.INTERRUPTED, None, now)
+            return True
+        if quiet > NETWORKS[target.protocol].start_grace:
+            self._fail(record, target, Outcome.DID_NOT_START, None, now)
+            return True
+        return False
+
+    def _start(self, target: Target, now: datetime) -> None:
+        record = self.store.records[target.entity_id]
+        record.running_since = now
+        record.alive_at = now
+        record.from_version = target.installed
+        record.target_version = target.latest
+        record.progressed = False
+        _LOGGER.info(
+            "Updating %s from %s to %s", target.name, target.installed, target.latest
+        )
+        self._calls[target.entity_id] = asyncio.create_task(self._install(target))
+
+    async def _install(self, target: Target) -> None:
+        """Make the call, and settle the attempt if Home Assistant refuses it."""
+        actions = self._actions
+        assert actions is not None, "attach() before the first step"
+        not_ready = NETWORKS[target.protocol].not_ready
+        try:
+            try:
+                await actions.install(target.entity_id)
+            except Refused as err:
+                if not (
+                    target.device_id and not_ready and not_ready in str(err).lower()
+                ):
+                    raise
+                _LOGGER.info("%s is not ready; reading it again", target.name)
+                await actions.interview(target.device_id)
+                await actions.install(target.entity_id)
+        except Refused as err:
+            record = self.store.records.get(target.entity_id)
+            if record is not None and record.running:
+                outcome = Outcome.INTERRUPTED if record.progressed else Outcome.REFUSED
+                self._fail(record, target, outcome, str(err), self._clock())
+                self.store.save()
+        except ConnectionLost:
+            # The answer is lost, not the update: the state decides from here.
+            pass
+        finally:
+            self._calls.pop(target.entity_id, None)
+            record = self.store.records.get(target.entity_id)
+            if record is not None and record.running:
+                record.alive_at = self._clock()
+            self.wake.set()
+
+    def _fail(
+        self,
+        record: Record,
+        target: Target,
+        outcome: Outcome,
+        detail: str | None,
+        now: datetime,
+    ) -> None:
+        record.attempts += 1
+        self._event(record, target, outcome, now, record.attempts, detail)
+        record.running_since = None
+        record.progressed = False
+        if record.attempts >= policy.MAX_ATTEMPTS:
+            record.gave_up = True
+            self._event(record, target, Outcome.GAVE_UP, now, record.attempts)
+        else:
+            record.next_attempt = now + policy.backoff(record.attempts)
+        _LOGGER.warning(
+            "Update of %s did not finish (%s, attempt %d)%s",
+            target.name,
+            outcome,
+            record.attempts,
+            f": {detail}" if detail else "",
+        )
+
+    def _event(
+        self,
+        record: Record,
+        target: Target,
+        outcome: Outcome,
+        now: datetime,
+        attempt: int,
+        detail: str | None = None,
+    ) -> None:
+        self.store.add(
+            Event(
+                entity_id=record.entity_id,
+                name=target.name,
+                outcome=outcome,
+                at=now,
+                installed=record.from_version,
+                target=record.target_version,
+                attempt=attempt,
+                detail=detail,
+            )
+        )
+        if outcome is Outcome.DONE:
+            _LOGGER.info("Updated %s to %s", target.name, record.target_version)

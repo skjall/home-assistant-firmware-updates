@@ -1,4 +1,52 @@
 # Firmware Updates
 
-<!-- Shown on the add-on's page in Home Assistant. Say what it does, what it
-     needs, and every option, in words a user without the source follows. -->
+Home Assistant tells you when a Zigbee or Matter device has new firmware, but
+installing it is up to you, one device at a time, and an update that is
+interrupted is simply gone. This add-on does it for you: it finds every
+offered update and installs them one after another, at night, and tries again
+when one did not finish.
+
+It works with:
+
+- **Zigbee devices through Zigbee2MQTT**, which offers each device's update in
+  Home Assistant;
+- **Matter devices**, through Home Assistant's Matter integration.
+
+Nothing else on a device is changed. If a Matter device says it is not ready
+for an update, the add-on asks Home Assistant to read the device again, as
+you could from the device page, and then tries once more.
+
+## What happens to an update
+
+1. When Home Assistant offers new firmware for a device, the device joins the
+   queue. Devices that waited longest go first.
+2. Inside the time window, the next device starts as soon as its network has
+   room (see the options below). An update that has begun is always finished,
+   even after the window ends.
+3. If the device is in use - a light is on, a blind is moving, a speaker is
+   playing - it waits, without losing its turn.
+4. If an update does not finish, the device is tried again later: after 15
+   minutes, then after 1, 4 and 16 hours. After five attempts it stops and
+   waits until its manufacturer offers newer firmware.
+5. While Zigbee2MQTT, the Matter Server or Home Assistant restarts, nothing
+   is decided: the queue carries on once they are back.
+
+An update you start yourself in Home Assistant counts as well: while it runs,
+the add-on starts nothing else on that network.
+
+## Options
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| When to update | `window` | `window` starts updates only between the start and end time; `always` starts them as soon as they are offered. |
+| Start time | `01:00` | From when updates may start. |
+| End time | `06:00` | After when no new update starts. Earlier than the start time means a window across midnight; the same as the start means the whole day. |
+| Devices in use | `wait` | `wait` postpones the update of a device that is in use; `update` does not wait. |
+| Zigbee updates at once | `1` | How many Zigbee devices update at the same time. Every update slows the whole Zigbee network, so 1 is the safe choice; 0 updates no Zigbee device. |
+| Matter updates at once | `1` | The same for Matter devices. |
+
+## What it remembers
+
+The queue, the attempts and the recent history are kept in the add-on's own
+storage, so a restart of the add-on or of Home Assistant carries on where it
+stopped. They are part of the add-on's backup.

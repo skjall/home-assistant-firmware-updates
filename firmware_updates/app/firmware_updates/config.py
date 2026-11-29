@@ -1,0 +1,91 @@
+"""The add-on's options, as the Supervisor writes them."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from datetime import time
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+OPTIONS_FILE = Path("/data/options.json")
+DATA_DIR = Path("/data")
+
+
+class Protocol(StrEnum):
+    """The radio networks an update travels over, each with its own limit."""
+
+    ZIGBEE = "zigbee"
+    MATTER = "matter"
+
+
+class Schedule(StrEnum):
+    """When the queue may start an update."""
+
+    WINDOW = "window"
+    ALWAYS = "always"
+
+
+class InUse(StrEnum):
+    """What happens to a device that is being used when its turn comes."""
+
+    WAIT = "wait"
+    UPDATE = "update"
+
+
+@dataclass(frozen=True, slots=True)
+class Options:
+    """Everything the add-on can be told, with the defaults the brief settled."""
+
+    schedule: Schedule = Schedule.WINDOW
+    window_start: time = time(1, 0)
+    window_end: time = time(6, 0)
+    devices_in_use: InUse = InUse.WAIT
+    concurrency: dict[Protocol, int] = field(
+        default_factory=lambda: dict.fromkeys(Protocol, 1)
+    )
+    supervisor_url: str = "http://supervisor"
+    supervisor_token: str | None = None
+    data_dir: Path = DATA_DIR
+
+    @property
+    def core_websocket_url(self) -> str:
+        """Home Assistant's websocket, reached through the Supervisor proxy."""
+        base = self.supervisor_url.replace("http", "ws", 1)
+        return f"{base}/core/websocket"
+
+
+def _time(raw: Any, default: time) -> time:
+    """Read "HH:MM"; the option schema already refuses anything else."""
+    if not raw:
+        return default
+    hours, minutes = str(raw).split(":")
+    return time(int(hours), int(minutes))
+
+
+def load_options(
+    path: Path = OPTIONS_FILE, env: dict[str, str] | None = None
+) -> Options:
+    """Read the options the Supervisor wrote, plus the token from the environment."""
+    environ = os.environ if env is None else env
+    raw: dict[str, Any] = {}
+    if path.exists():
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    defaults = Options()
+    return Options(
+        schedule=Schedule(raw.get("schedule", defaults.schedule)),
+        window_start=_time(raw.get("window_start"), defaults.window_start),
+        window_end=_time(raw.get("window_end"), defaults.window_end),
+        devices_in_use=InUse(raw.get("devices_in_use", defaults.devices_in_use)),
+        concurrency={
+            protocol: int(
+                raw.get(f"{protocol}_concurrency", defaults.concurrency[protocol])
+            )
+            for protocol in Protocol
+        },
+        supervisor_url=environ.get("SUPERVISOR_URL", defaults.supervisor_url),
+        supervisor_token=environ.get("SUPERVISOR_TOKEN"),
+        data_dir=Path(environ.get("FIRMWARE_UPDATES_DATA", str(DATA_DIR))),
+    )
