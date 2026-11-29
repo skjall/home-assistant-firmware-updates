@@ -1,27 +1,8 @@
-[project]
-name = "firmware-updates"
-version = "0.0.0"
-description = "Keeps Zigbee and Matter device firmware up to date, one device at a time."
-requires-python = ">=3.14"
-license = "MIT"
-dependencies = [
-  "aiohttp==3.14.5",
-]
-
-[project.optional-dependencies]
-test = [
-  "pytest==9.1.1",
-  "pytest-asyncio==1.4.0",
-  "pytest-aiohttp==1.1.1",
-  "pytest-cov==7.1.0",
-  "mypy==2.4.0",
-  "ruff==0.17.1",
-]
-
 [tool.ruff]
 target-version = "py314"
 line-length = 88
-src = ["firmware_updates/app"]
+# The add-on's code lives under app/, the way its image lays it out.
+src = [".", "firmware_updates/app"]
 
 [tool.ruff.lint]
 select = [
@@ -49,22 +30,14 @@ ignore = [
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
 
-[tool.mypy]
-strict = true
-mypy_path = "firmware_updates/app"
-packages = ["firmware_updates"]
-ignore_missing_imports = true
-
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["firmware_updates/app"]
-addopts = [
-  "--cov=firmware_updates",
-  "--cov-report=term-missing",
-  "--cov-fail-under=95",
-]
+# What is measured, and the floors it is held to, come from the gates:
+# run.py tests and the workflow pass --cov, ha-coverage holds the floors.
+addopts = ["--cov-report=term-missing"]
 
 [tool.coverage.run]
 branch = true
@@ -72,5 +45,15 @@ branch = true
 [tool.coverage.report]
 exclude_also = [
   "if TYPE_CHECKING:",
+  "if __name__ == .__main__.:",
   "raise NotImplementedError",
 ]
+
+[tool.ha_standards]
+# Defaults apply when a key is absent; write one down only when this
+# project genuinely differs. See the standards document for what each
+# key means.
+# overall_coverage = 95
+
+[tool.ha_standards.coverage]
+# "firmware_updates/app/firmware_updates/__main__.py" = 100

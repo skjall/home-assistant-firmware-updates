@@ -8,19 +8,16 @@ python3 -m venv .venv && .venv/bin/pip install pre-commit
 cd firmware_updates/frontend && npm ci
 ```
 
-From then on every commit runs ruff, the translation check, and - when Python
-changed - `mypy --strict` and the full test suite.
+From then on every commit runs ruff, the translation check and the gates of
+[ha-integration-standards](docs/ha-integration-standards.md), which also says
+how the tests run and why.
 
 ## Tests
 
 ```bash
-scripts/run_tests.sh              # lint, types, suite, coverage floor 95 %
-scripts/run_tests.sh -k pairing   # one slice
+python3 scripts/_ha_standards/run.py --help          # every gate
+python3 scripts/_ha_standards/run.py tests -k queue  # one slice
 ```
-
-They run in Docker on Python 3.14, the version the add-on ships, whatever the
-workstation has. The source is mounted read-only, the container has no network
-and runs as your own user; everything a run produces lands in `.artefakte/`.
 
 Test fixtures are invented. Never copy data from a real installation into a
 test - see "No data from a real installation" in [CLAUDE.md](CLAUDE.md).

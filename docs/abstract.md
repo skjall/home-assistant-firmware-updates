@@ -50,19 +50,21 @@ An add-on that keeps Zigbee and Matter device firmware up to date on its own:
 6. **Let the user steer:** start or pause the queue, update one device now, and
    exclude a device.
 
-## Open questions for the maintainer
+## Decisions by the maintainer
 
-These shape behaviour and are the maintainer's to decide. Ask before building
-them; do not pick a default silently:
+These shape behaviour; they are the maintainer's, and they are settled:
 
-- **When may updates run?** At any time, or only in a time window (e.g. at
-  night)?
-- **Should a device in use be updated?** A light that is on may go dark or
-  flicker during the update.
-- **Notifications:** should the add-on tell anyone about done or failed
-  updates, and how?
-- **Concurrency per protocol:** is 1 the right default for Zigbee and Matter?
-  The parallel-load failure above was seen with 3 concurrent Zigbee updates.
+- **When updates run is an option.** Either only inside a time window or at
+  any time. Default: a window, 01:00-06:00. An update still running when the
+  window closes is finished; the next one starts in the next window.
+- **Whether a device in use is updated is an option.** Either wait until it is
+  off (it goes back into the queue and is tried again later) or update it
+  anyway. Default: wait.
+- **No notifications.** The add-on tells nobody outside its own page; the
+  ingress page shows everything.
+- **Concurrency is an option per protocol.** Default: 1 for Zigbee and 1 for
+  Matter. The parallel-load failure above was seen with 3 concurrent Zigbee
+  updates.
 
 ## Technical starting points
 

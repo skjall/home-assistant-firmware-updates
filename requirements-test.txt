@@ -1,0 +1,6 @@
+# What only the tests need. What the add-on itself needs is in
+# firmware_updates/requirements.txt, and the test image installs both.
+pytest==9.1.1
+pytest-asyncio==1.4.0
+pytest-aiohttp==1.1.1
+pytest-cov==7.1.0

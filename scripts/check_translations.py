@@ -25,18 +25,8 @@ REFERENCE = "en"
 
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 PLURAL = " | "
-# A literal translation key in Python or TypeScript. Keys built at run time
-# (with a placeholder or an f-string) are skipped; their parts are covered by
-# the key parity check.
-USED_KEY = re.compile(
-    r"""["'`]((?:app|nav|status|summary|role|confidence|finding|link|origin|"""
-    r"""cause|fix|phase|timeline|network|source|thread_role|generic|time|topology|transport)"""
-    r"""\.[a-z0-9_.]+)["'`]"""
-)
-# File names share it too ("app.js").
+# File names share the dotted look of a key ("app.js").
 FILE_NAME = re.compile(r"\.(js|json|html|css)$")
-# Event kinds share the dotted look of keys ("source.status") but are not.
-KINDS = ADDON / "app" / "firmware_updates" / "kinds.py"
 CODE = [
     (ADDON / "app", "*.py"),
     (ADDON / "frontend" / "src", "*.ts"),
@@ -75,9 +65,28 @@ def option_keys(path: Path) -> set[str]:
     return keys
 
 
+def used_key(reference: dict[str, str]) -> re.Pattern[str] | None:
+    """Match a literal translation key in Python or TypeScript.
+
+    A key starts with one of the top-level sections of the English file, so
+    those are the prefixes; a list of its own would drift from the file. Keys
+    built at run time (with a placeholder or an f-string) are not matched;
+    their parts are covered by the key parity check.
+    """
+    sections = sorted({key.split(".", 1)[0] for key in reference})
+    if not sections:
+        return None
+    alternatives = "|".join(re.escape(section) for section in sections)
+    return re.compile(rf"""["'`]((?:{alternatives})\.[a-z0-9_.]+)["'`]""")
+
+
 def check_ui(errors: list[str]) -> dict[str, str]:
     """Compare every UI language with English."""
-    reference = flatten(json.loads((UI / f"{REFERENCE}.json").read_text("utf-8")))
+    english = UI / f"{REFERENCE}.json"
+    if not english.exists():
+        # No UI words yet, so there is nothing the other languages can miss.
+        return {}
+    reference = flatten(json.loads(english.read_text("utf-8")))
     for path in sorted(UI.glob("*.json")):
         if path.stem == REFERENCE:
             continue
@@ -100,7 +109,11 @@ def check_ui(errors: list[str]) -> dict[str, str]:
 
 def check_options(errors: list[str]) -> None:
     """Compare the add-on option translations with English."""
-    reference = option_keys(OPTIONS / f"{REFERENCE}.yaml")
+    english = OPTIONS / f"{REFERENCE}.yaml"
+    if not english.exists():
+        # No options translated yet: nothing to compare.
+        return
+    reference = option_keys(english)
     for path in sorted(OPTIONS.glob("*.yaml")):
         if path.stem == REFERENCE:
             continue
@@ -111,13 +124,15 @@ def check_options(errors: list[str]) -> None:
 
 def check_used(errors: list[str], reference: dict[str, str]) -> None:
     """Every literal key in the code must be translated."""
-    kinds = set(re.findall(r'= "([a-z_.]+)"', KINDS.read_text("utf-8")))
+    pattern_for_keys = used_key(reference)
+    if pattern_for_keys is None:
+        return
     for folder, pattern in CODE:
         for path in sorted(folder.rglob(pattern)):
             if "node_modules" in path.parts or "static" in path.parts:
                 continue
-            for key in USED_KEY.findall(path.read_text("utf-8")):
-                if key.endswith(".") or key in reference or key in kinds:
+            for key in pattern_for_keys.findall(path.read_text("utf-8")):
+                if key.endswith(".") or key in reference:
                     continue
                 if FILE_NAME.search(key):
                     continue

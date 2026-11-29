@@ -1,12 +1,18 @@
-# The add-on runs on Python 3.14; the tests run on exactly that, whatever the
-# workstation has installed.
-FROM python:3.15-slim
+# Test environment. The add-on runs on the Python its base image carries -
+# 3.14, read from the FROM in firmware_updates/Dockerfile - so the tests run on
+# exactly that, whatever the workstation has. The full Python image rather
+# than -slim, because some wheels are built from source and need the libc
+# headers for that.
+FROM python:3.14
 
-WORKDIR /src
-COPY pyproject.toml /tmp/pyproject.toml
-RUN python - <<'EOF' > /tmp/requirements.txt
-import tomllib
-project = tomllib.load(open("/tmp/pyproject.toml", "rb"))["project"]
-print("\n".join(project["dependencies"] + project["optional-dependencies"]["test"]))
-EOF
-RUN pip install --no-cache-dir --root-user-action=ignore -r /tmp/requirements.txt
+# What the add-on installs, from the very list its own Dockerfile uses.
+COPY firmware_updates/requirements.txt /tmp/setup/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/setup/requirements.txt \
+ && rm /tmp/setup/requirements.txt
+
+# What only the tests need.
+COPY requirements-test.txt /tmp/setup/
+RUN pip install --no-cache-dir -r /tmp/setup/requirements-test.txt \
+ && rm -rf /tmp/setup
+
+WORKDIR /app

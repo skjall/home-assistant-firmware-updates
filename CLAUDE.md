@@ -45,11 +45,11 @@ tonight" is, followed by what to try if it keeps failing.
 
 ## Before you commit
 
-- `scripts/run_tests.sh` - ruff, `mypy --strict` and the suite with a 95 %
-  coverage floor, in Docker on Python 3.14. The pre-commit hook runs it.
+- The pre-commit hooks run the gates of the standards document below, ruff and
+  `scripts/check_translations.py`.
 - A UI change is not done until it has been looked at in a browser: light and
   dark, 390 px and 1440 px. Screenshots, not reasoning.
-- Commits follow Conventional Commits; `scripts/check_commit_message.py` is the
+- Commits follow Conventional Commits; the `ha-commit-message` gate is the
   commit-msg hook.
 
 ## Deploying for a test
@@ -66,3 +66,7 @@ It is a test deploy only: a rebuild of the add-on replaces it.
 - Never start more concurrent updates than the configured limit, not even to
   "catch up".
 - Never push or open a PR without the maintainer's explicit go.
+
+## Development standards
+
+@docs/ha-integration-standards.md

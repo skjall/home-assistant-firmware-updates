@@ -1,7 +1,61 @@
-default_install_hook_types: [pre-commit, commit-msg]
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
 default_stages: [pre-commit]
 
 repos:
+  - repo: local
+    hooks:
+      # Written by ha-integration-standards 0.5.0; `ha-standards sync`
+      # updates them. Run `python3 scripts/_ha_standards/run.py --help` to see the gates.
+      - id: ha-verify
+        name: Gates - the vendored copy is the one that was synced
+        entry: python3 scripts/_ha_standards/run.py verify
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: ha-release-config
+        name: Release config - the next version can only be the honest one
+        entry: python3 scripts/_ha_standards/run.py release-config
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: ha-types
+        name: Types - mypy --strict, in the test container
+        entry: python3 scripts/_ha_standards/run.py types
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: ha-tests
+        name: Tests - in Docker, on the Python the project targets
+        entry: python3 scripts/_ha_standards/run.py tests -q
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: ha-coverage
+        name: Coverage - the floors, per module and overall
+        entry: python3 scripts/_ha_standards/run.py coverage
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: ha-commit-message
+        name: Commit message - Conventional Commits, in English
+        entry: python3 scripts/_ha_standards/run.py commit-message
+        language: system
+        stages: [commit-msg]
+
+      # Nothing else makes sure 'ha-standards protect' ever ran. Where GitHub
+      # cannot be asked - no remote yet, no gh, no rights - it passes.
+      - id: ha-settings
+        name: Settings - GitHub takes no direct push to the default branch
+        entry: python3 scripts/_ha_standards/run.py settings
+        language: system
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.1
     hooks:
@@ -23,20 +77,9 @@ repos:
 
   - repo: local
     hooks:
-      - id: commit-message
-        name: commit message is a Conventional Commit
-        entry: python3 scripts/check_commit_message.py
-        language: system
-        stages: [commit-msg]
       - id: translations
         name: every UI string exists in every language
         entry: python3 scripts/check_translations.py
         language: system
         pass_filenames: false
         files: ^firmware_updates/(translations|frontend|app)/
-      - id: tests
-        name: tests, types and coverage (Docker, Python 3.14)
-        entry: scripts/run_tests.sh
-        language: system
-        pass_filenames: false
-        files: ^(firmware_updates/app/|tests/|pyproject\.toml)

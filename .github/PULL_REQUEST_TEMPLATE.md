@@ -22,7 +22,7 @@
 ## Checklist
 
 - [ ] My branch is up to date with `main`
-- [ ] `scripts/run_tests.sh` passes (ruff, mypy --strict, tests with the coverage floor)
+- [ ] The pre-commit hooks pass (ruff, mypy --strict, tests with the coverage floor)
 - [ ] Everything but the translation files is in English; new UI words exist in all four languages
 - [ ] No names, addresses or IDs from a real installation in code, tests or docs
 - [ ] If the UI changed: looked at it in light and dark, at 390 px and 1440 px
