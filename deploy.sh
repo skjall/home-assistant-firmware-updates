@@ -41,11 +41,15 @@ if [[ "${1:-}" == "--install" ]]; then
     --exclude=node_modules --exclude=__pycache__ --exclude=static . |
     remote "rm -rf /addons/firmware_updates && mkdir -p /addons/firmware_updates && tar -xzf - -C /addons/firmware_updates"
   echo "[3/3] Building and starting the add-on (takes a few minutes)"
+  # A rebuild keeps the installed version; only an update takes a new one.
   remote "ha store reload >/dev/null
-    if ha apps info $SLUG --raw-json 2>/dev/null | grep -q '\"version\":\"'; then
-      ha apps rebuild $SLUG
-    else
+    info=\$(ha apps info $SLUG --raw-json 2>/dev/null)
+    if ! echo \"\$info\" | grep -q '\"version\":\"'; then
       ha apps install $SLUG
+    elif echo \"\$info\" | grep -q '\"update_available\":true'; then
+      ha apps update $SLUG
+    else
+      ha apps rebuild $SLUG
     fi
     curl -fsS -X POST -H \"Authorization: Bearer \$SUPERVISOR_TOKEN\" \\
       -H 'Content-Type: application/json' -d '{\"ingress_panel\": true}' \\
