@@ -13,7 +13,7 @@ import pytest
 
 from firmware_updates.inventory import IN_USE
 from firmware_updates.policy import Reason
-from firmware_updates.store import Outcome
+from firmware_updates.store import FAILED, Outcome
 
 UI = Path(__file__).resolve().parents[1] / "firmware_updates" / "translations" / "ui"
 
@@ -36,5 +36,5 @@ def test_every_state_of_use_and_every_failure_has_its_words(path: Path) -> None:
     for domain, states in IN_USE.items():
         for state in states:
             assert cause["state"][domain][state], f"{path.name}: {domain}.{state}"
-    for outcome in set(Outcome) - {Outcome.DONE, Outcome.GAVE_UP}:
+    for outcome in FAILED:
         assert cause["outcome"][str(outcome)], f"{path.name}: {outcome}"

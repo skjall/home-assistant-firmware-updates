@@ -42,12 +42,14 @@ class Engine:
         options: Options,
         store: Store,
         clock: Callable[[], datetime],
+        started: datetime | None = None,
     ) -> None:
         """Resume what the store remembers.
 
         An attempt that was running when the add-on stopped is followed on
         from now: the grace periods start again, so a restart alone never
-        counts against a device.
+        counts against a device. started is when the add-on began to watch
+        loads, the clock's present unless given.
         """
         self.options = options
         self.store = store
@@ -57,7 +59,7 @@ class Engine:
         self._calls: dict[str, asyncio.Task[None]] = {}
         #: When each device last drew more than the in-use load.
         self._loaded_at: dict[str, datetime] = {}
-        self._started = clock()
+        self._started = started or clock()
         self.wake = asyncio.Event()
         #: Whether the inventory is Home Assistant's current view; before the
         #: first read, or once the connection is lost, it says nothing.

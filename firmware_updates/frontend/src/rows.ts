@@ -77,26 +77,18 @@ export function groupHead(group: Group, schedule: Schedule): Head {
   };
 }
 
-/** "abgebrochen 14:32: <message>"; without a message, how it ended. */
-function failed(last: Failure): Fact {
-  const text = t("cause.failed", {
-    outcome: t(`cause.outcome.${last.outcome}`),
-    time: past(last.at),
-  });
-  return last.detail
-    ? { text: t("cause.said", { text, detail: last.detail }), long: true }
+/**
+ * How the last attempt failed: "abgebrochen 14:32: <message>" for a retry,
+ * "zuletzt 14:32: <message>" once given up. Where nothing was said, the way
+ * it ended stands in for the message, unless the lead already names it.
+ */
+function failure(last: Failure, lead: "failed" | "last"): Fact {
+  const outcome = t(`cause.outcome.${last.outcome}`);
+  const text = t(`cause.${lead}`, { outcome, time: past(last.at) });
+  const detail = last.detail ?? (lead === "last" ? outcome : null);
+  return detail
+    ? { text: t("cause.said", { text, detail }), long: Boolean(last.detail) }
     : { text };
-}
-
-/** "zuletzt 14:32: <message>"; without a message, how it ended. */
-function lastly(last: Failure): Fact {
-  return {
-    text: t("cause.said", {
-      text: t("cause.last", { time: past(last.at) }),
-      detail: last.detail ?? t(`cause.outcome.${last.outcome}`),
-    }),
-    long: Boolean(last.detail),
-  };
 }
 
 /** The facts of one cause, in words, with the language's numbers. */
@@ -122,12 +114,12 @@ function facts(cause: Cause | null): Fact[] {
     case "retry":
       return [
         { text: t("cause.attempt", { attempt: cause.attempt, of: cause.of }) },
-        ...(cause.last ? [failed(cause.last)] : []),
+        ...(cause.last ? [failure(cause.last, "failed")] : []),
       ];
     case "gave_up":
       return [
         { text: t("cause.attempts", { count: cause.attempts }) },
-        ...(cause.last ? [lastly(cause.last)] : []),
+        ...(cause.last ? [failure(cause.last, "last")] : []),
       ];
     case "away":
       return cause.since ? [{ text: t("cause.away", { time: past(cause.since) }) }] : [];

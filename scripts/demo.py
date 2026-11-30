@@ -152,7 +152,8 @@ def seed(day: bool, now: datetime) -> Engine:
     end = time((start.hour + 5) % 24, 0)
     options = Options(window_start=start, window_end=end, concurrency=concurrency)
     store = Store(path=Path("demo-queue-never-saved.json"))
-    engine = Engine(options, store, local_now)
+    # Started eight minutes ago, so a plug below its limit is quiet that long.
+    engine = Engine(options, store, local_now, now - timedelta(minutes=8))
     home = Home()
     ago = lambda **delta: now - timedelta(**delta)  # noqa: E731
     closed = datetime.combine(now.date(), end, now.tzinfo)
@@ -192,10 +193,9 @@ def seed(day: bool, now: datetime) -> Engine:
         "Washing Machine Plug", Protocol.ZIGBEE, uses={"switch": "on"}, watts=1850
     )
     store.records[washer] = Record(washer, ago(hours=4, minutes=40))
-    # Below the limit since the add-on started, eight minutes ago.
+    # Below the limit since the add-on started.
     dryer = home.device("Dryer Plug", Protocol.ZIGBEE, uses={"switch": "on"}, watts=2.4)
     store.records[dryer] = Record(dryer, ago(hours=4, minutes=30))
-    engine._started = ago(minutes=8)
     desk = home.device("Desk Switch", Protocol.ZIGBEE, uses={"switch": "on"})
     store.records[desk] = Record(desk, ago(hours=4, minutes=20))
     motion = home.device(
