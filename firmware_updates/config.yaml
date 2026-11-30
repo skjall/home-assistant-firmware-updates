@@ -1,5 +1,5 @@
 name: Firmware Updates
-version: 0.1.0
+version: 0.2.0
 slug: firmware_updates
 description: Keeps Zigbee and Matter device firmware up to date, one device at a time.
 url: https://github.com/skjall/home-assistant-firmware-updates
