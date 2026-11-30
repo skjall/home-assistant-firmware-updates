@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.1.0...v0.2.0) (2026-11-30)
+
+
+### Features
+
+* **page:** say in each row why it waits, with its values ([5ab388f](https://github.com/skjall/home-assistant-firmware-updates/commit/5ab388f67023d3e3a779ec5abd62f10efa44b7ba))
+* **page:** say in each row why it waits, with its values ([03a3b68](https://github.com/skjall/home-assistant-firmware-updates/commit/03a3b68aa22d6edbbbdf1dcfd11b1e0dddb6c64c))
+
+
+### Bug Fixes
+
+* **deploy:** take a new version instead of rebuilding the old one ([3174c12](https://github.com/skjall/home-assistant-firmware-updates/commit/3174c12c56da9a2d8c5127d8d2d46a2558659b72))
+* **deploy:** take a new version instead of rebuilding the old one ([f38875e](https://github.com/skjall/home-assistant-firmware-updates/commit/f38875eb912e810a50ff19101b890bbc0a042d93))
+* **page:** say the paused hint is how to update right away ([5eaa862](https://github.com/skjall/home-assistant-firmware-updates/commit/5eaa862fe5d88bb394ea20053296d23e3ddf38bd))
+
 ## 0.1.0 (2026-11-29)
 
 
