@@ -44,7 +44,7 @@
     },
     "gave_up": {
       "status": "En pause jusqu'au nouveau firmware",
-      "fix": "Plus tôt : vérifier l'alimentation ou les piles et la distance, puis lancer la mise à jour à la main sur la page de l'appareil."
+      "fix": "Tout de suite : vérifier l'alimentation ou les piles et la distance, puis lancer la mise à jour à la main sur la page de l'appareil."
     },
     "unavailable": {
       "status": "Injoignable",

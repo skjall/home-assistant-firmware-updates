@@ -44,7 +44,7 @@
     },
     "gave_up": {
       "status": "Paused until new firmware",
-      "fix": "Sooner: check power or batteries and distance, then start the update by hand on the device page."
+      "fix": "Right away: check power or batteries and distance, then start the update by hand on the device page."
     },
     "unavailable": {
       "status": "Not reachable",
