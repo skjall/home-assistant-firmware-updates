@@ -87,10 +87,11 @@ class Engine:
             self.options,
             now,
             lambda device_id: self._in_use(device_id, now),
+            self.store.last_failure,
         )
 
-    def _in_use(self, device_id: str | None, now: datetime) -> bool:
-        """Whether restarting the device now would interrupt its use.
+    def _in_use(self, device_id: str | None, now: datetime) -> policy.Use | None:
+        """Return why restarting the device now would interrupt its use, if it would.
 
         A device that measures its load is free only once the load stayed at
         or below the limit for a while; until a reading is seen above it,
@@ -98,14 +99,19 @@ class Engine:
         """
         load = self.inventory.load(device_id)
         if load is None or device_id is None:
-            return self.inventory.active(device_id, switches=True)
-        if load > self.options.in_use_load:
+            active = self.inventory.active(device_id, switches=True)
+            return policy.Active(*active) if active else None
+        limit = self.options.in_use_load
+        if load > limit:
             self._loaded_at[device_id] = now
-        loaded_at = self._loaded_at.get(device_id, self._started)
-        return (
-            self.inventory.active(device_id, switches=False)
-            or now - loaded_at < policy.LOAD_QUIET
-        )
+            return policy.Load(load, limit)
+        active = self.inventory.active(device_id, switches=False)
+        if active:
+            return policy.Active(*active)
+        below_for = now - self._loaded_at.get(device_id, self._started)
+        if below_for < policy.LOAD_QUIET:
+            return policy.Quiet(below_for, policy.LOAD_QUIET - below_for, limit)
+        return None
 
     def on_state_changed(self, event: dict[str, Any]) -> None:
         """Take a state_changed event and wake the queue if it matters."""

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from firmware_updates.config import Protocol
 
 from .conftest import FakeHome
@@ -67,7 +69,7 @@ def test_in_use_looks_at_every_part_of_the_device(home: FakeHome) -> None:
     assert not inventory.active(None, switches=True)
 
     inventory.set_state("cover.bedroom_blind", {"state": "closing"})
-    assert inventory.active(device_id, switches=True)
+    assert inventory.active(device_id, switches=True) == ("cover", "closing")
 
     home.entities[-2]["disabled_by"] = "user"
     assert not inventory.active(device_id, switches=True)
@@ -115,3 +117,17 @@ def test_readings_that_are_not_power_are_not_a_load(home: FakeHome) -> None:
 
     power(home, device_id, "3", unit="dBm")
     assert home.inventory().load(device_id) is None
+
+
+def test_an_update_entity_tells_when_it_last_changed(home: FakeHome) -> None:
+    light = home.zigbee("Hall Light")
+    home.states[light]["last_changed"] = "2026-01-15T01:10:00+00:00"
+    inventory = home.inventory()
+
+    (target,) = inventory.targets()
+    assert target.changed == datetime(2026, 1, 15, 1, 10, tzinfo=UTC)
+
+    for unknown in ("not a time", None):
+        home.states[light]["last_changed"] = unknown
+        (target,) = home.inventory().targets()
+        assert target.changed is None

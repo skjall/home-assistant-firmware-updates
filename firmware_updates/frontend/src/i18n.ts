@@ -59,9 +59,9 @@ export function t(key: string, params: Params = {}): string {
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = params[name];
     if (value === null || value === undefined) return whole;
-    // A fraction reads as the language writes it: 1,26 in German.
-    return typeof value === "number" && !Number.isInteger(value)
-      ? value.toLocaleString(language)
+    // A number reads as the language writes it: 1.850 and 1,5 in German.
+    return typeof value === "number"
+      ? value.toLocaleString(language, { maximumFractionDigits: 1 })
       : String(value);
   });
 }

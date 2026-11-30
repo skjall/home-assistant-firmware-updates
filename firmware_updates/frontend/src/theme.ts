@@ -90,19 +90,19 @@ export const base = css`
 `;
 
 /**
- * A line of a card: the symbol column, the content and the chevron. A group's
- * head and its rows use the same one, so the names line up under the head.
+ * A line of a card: the symbol column and the content. A group's head and its
+ * rows use the same one, so the names line up under the head.
  */
 export const line = css`
   .line-grid {
     display: grid;
-    grid-template-columns: 40px 1fr auto;
+    grid-template-columns: 40px 1fr;
     gap: 14px;
     padding: 12px 20px;
   }
   @media (max-width: 600px) {
     .line-grid {
-      grid-template-columns: 36px 1fr auto;
+      grid-template-columns: 36px 1fr;
       gap: 12px;
       padding: 10px 16px;
     }

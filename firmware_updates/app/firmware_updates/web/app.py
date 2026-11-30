@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-from collections.abc import Awaitable, Callable, Mapping
-from datetime import time
+from collections.abc import Awaitable, Callable
+from datetime import time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -101,7 +101,6 @@ def running(target: Target, record: Record | None) -> dict[str, Any]:
             "latest": target.latest,
             "progress": target.progress,
             "since": None,
-            "attempt": None,
             "by_hand": True,
         }
     # The versions the attempt began with: an entity may already report the
@@ -112,13 +111,53 @@ def running(target: Target, record: Record | None) -> dict[str, Any]:
         "latest": record.target_version,
         "progress": target.progress,
         "since": iso(record.running_since),
-        "attempt": record.attempt,
         "by_hand": False,
     }
 
 
-def waiting(decision: policy.Decision, record: Record | None) -> dict[str, Any]:
-    """One pending update and what it waits for."""
+def _seconds(value: timedelta) -> int:
+    return int(value.total_seconds())
+
+
+def failure(event: Event | None) -> dict[str, Any] | None:
+    """How an attempt ended, when, and what was said about it."""
+    if event is None:
+        return None
+    return {"outcome": str(event.outcome), "at": iso(event.at), "detail": event.detail}
+
+
+def cause(value: policy.Cause | None) -> dict[str, Any] | None:
+    """Return the facts behind a decision, as values for the page to word."""
+    match value:
+        case policy.Load(watts, limit):
+            return {"kind": "load", "watts": watts, "limit": limit}
+        case policy.Quiet(below_for, free_in, limit):
+            return {
+                "kind": "quiet",
+                "below_for_s": _seconds(below_for),
+                "free_in_s": _seconds(free_in),
+                "limit": limit,
+            }
+        case policy.Active(domain, state):
+            return {"kind": "state", "domain": domain, "state": state}
+        case policy.Place(place, running, limit):
+            return {"kind": "place", "place": place, "running": running, "limit": limit}
+        case policy.Retry(attempt, of, last):
+            return {
+                "kind": "retry",
+                "attempt": attempt,
+                "of": of,
+                "last": failure(last),
+            }
+        case policy.GaveUp(attempts, last):
+            return {"kind": "gave_up", "attempts": attempts, "last": failure(last)}
+        case policy.Away(since):
+            return {"kind": "away", "since": iso(since)}
+    return None
+
+
+def waiting(decision: policy.Decision) -> dict[str, Any]:
+    """One pending update, what it waits for, and the facts behind that."""
     target = decision.target
     return {
         **_device(target),
@@ -126,7 +165,7 @@ def waiting(decision: policy.Decision, record: Record | None) -> dict[str, Any]:
         "latest": target.latest,
         "reason": str(decision.reason),
         "at": iso(decision.at),
-        "attempts": record.attempts if record else 0,
+        "cause": cause(decision.cause),
     }
 
 
@@ -139,25 +178,31 @@ def _weight(key: tuple[policy.Reason, Protocol | None]) -> tuple[int, int]:
     )
 
 
-def groups(
-    decisions: list[policy.Decision], records: Mapping[str, Record]
-) -> list[dict[str, Any]]:
+#: Reasons that hold for a whole network, so the queue shows one group each.
+PER_NETWORK = (policy.Reason.DISABLED, policy.Reason.NETWORK_BUSY)
+
+
+def _busy(members: list[policy.Decision]) -> dict[str, int] | None:
+    """How many run on a busy network, of how many it may; the same for all."""
+    place = members[0].cause
+    if not isinstance(place, policy.Place):
+        return None
+    return {"running": place.running, "limit": place.limit}
+
+
+def groups(decisions: list[policy.Decision]) -> list[dict[str, Any]]:
     """Group the queue by reason, in the order plan() weighs them, oldest first.
 
     What a whole group shares is said once at its head: the reason, and the
     time when every update in it may start at the same moment, as all do when
     the window is closed. A time that differs per device stays with the device.
 
-    A network set to no updates is a group of its own: the limit is set per
-    network, so is what to change.
+    A network set to no updates, and a network that is busy, is a group of
+    its own: the limit is set per network, and a slot frees per network.
     """
     by_key: dict[tuple[policy.Reason, Protocol | None], list[policy.Decision]] = {}
     for decision in decisions:
-        network = (
-            decision.target.protocol
-            if decision.reason is policy.Reason.DISABLED
-            else None
-        )
+        network = decision.target.protocol if decision.reason in PER_NETWORK else None
         by_key.setdefault((decision.reason, network), []).append(decision)
     shown: list[dict[str, Any]] = []
     for key in sorted(by_key, key=_weight):
@@ -168,10 +213,8 @@ def groups(
                 "reason": str(key[0]),
                 "network": str(key[1]) if key[1] else None,
                 "at": iso(times.pop()) if len(times) == 1 else None,
-                "devices": [
-                    waiting(decision, records.get(decision.target.entity_id))
-                    for decision in members
-                ],
+                "busy": _busy(members),
+                "devices": [waiting(decision) for decision in members],
             }
         )
     return shown
@@ -187,7 +230,6 @@ def happened(event: Event, target: Target | None) -> dict[str, Any]:
         "at": event.at.isoformat(),
         "installed": event.installed,
         "target": event.target,
-        "attempt": event.attempt,
         "detail": event.detail,
     }
 
@@ -206,7 +248,7 @@ def queue_view(engine: Engine) -> dict[str, Any]:
             for entity_id, target in targets.items()
             if policy.running(target, records.get(entity_id))
         ],
-        "waiting": groups(engine.plan(now), records),
+        "waiting": groups(engine.plan(now)),
         "history": [
             happened(event, targets.get(event.entity_id))
             for event in reversed(engine.store.history[-HISTORY_SHOWN:])

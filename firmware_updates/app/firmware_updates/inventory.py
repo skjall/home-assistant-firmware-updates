@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from .config import Protocol
@@ -35,6 +36,14 @@ def _percent(raw: Any) -> float | None:
     return float(raw)
 
 
+def _moment(raw: Any) -> datetime | None:
+    """Read a time Home Assistant writes in ISO form; anything else is unknown."""
+    try:
+        return datetime.fromisoformat(str(raw)) if raw else None
+    except ValueError:
+        return None
+
+
 #: Units Home Assistant reports power in, as a factor to watts.
 WATTS: dict[str, float] = {"mW": 0.001, "W": 1.0, "kW": 1000.0, "MW": 1_000_000.0}
 
@@ -56,6 +65,8 @@ class Target:
     in_progress: bool
     #: How far a running transfer is, in percent, where the entity tells.
     progress: float | None = None
+    #: When the update entity last changed its state, as Home Assistant says.
+    changed: datetime | None = None
 
 
 @dataclass(slots=True)
@@ -177,6 +188,7 @@ class Inventory:
             pending=value == "on",
             in_progress=bool(attributes.get("in_progress")),
             progress=_percent(attributes.get("update_percentage")),
+            changed=_moment(state.get("last_changed")),
         )
 
     def _name(self, entity_id: str, attributes: Mapping[str, Any]) -> str:
@@ -210,15 +222,18 @@ class Inventory:
         loads = [w for e in self._parts(device_id) if (w := self._watts(e)) is not None]
         return max(loads) if loads else None
 
-    def active(self, device_id: str | None, *, switches: bool) -> bool:
-        """Whether a light is on, a cover moves, a player plays, or a switch is on.
+    def active(
+        self, device_id: str | None, *, switches: bool
+    ) -> tuple[str, str] | None:
+        """Return the domain and state that show the device in use, if one does.
 
-        A switch says nothing for a plug that measures its load: it is on
-        whether the appliance behind it runs or idles. So the caller leaves
-        switches out when the load is known.
+        A light that is on, a cover that moves, a player that plays, a switch
+        that is on. A switch says nothing for a plug that measures its load:
+        it is on whether the appliance behind it runs or idles. So the caller
+        leaves switches out when the load is known.
         """
         if device_id is None:
-            return False
+            return None
         for entity_id in self._parts(device_id):
             domain = entity_id.split(".", 1)[0]
             busy = IN_USE.get(domain)
@@ -226,8 +241,8 @@ class Inventory:
                 continue
             state = self.states.get(entity_id)
             if state is not None and state.get("state") in busy:
-                return True
-        return False
+                return domain, str(state["state"])
+        return None
 
     def bears_on_use(self, entity_id: str) -> bool:
         """Whether a change of this entity can change whether a device is used."""

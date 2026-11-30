@@ -30,10 +30,32 @@ export interface Running extends Device {
   /** Percent, where the device tells; null while it cannot. */
   progress: number | null;
   since: string | null;
-  attempt: number | null;
   /** Started in Home Assistant rather than by the add-on. */
   by_hand: boolean;
 }
+
+/** How an earlier attempt ended, and what was said about it. */
+export interface Failure {
+  outcome: Outcome;
+  at: string;
+  detail: string | null;
+}
+
+/** The facts behind a wait, with their values; decided by the add-on. */
+export type Cause =
+  /** Draws more than the limit right now. */
+  | { kind: "load"; watts: number; limit: number }
+  /** At or below the limit, but not yet for long enough. */
+  | { kind: "quiet"; below_for_s: number; free_in_s: number; limit: number }
+  /** One of its entities is in a state of use: a light on, a cover moving. */
+  | { kind: "state"; domain: string; state: string }
+  /** Its place among the updates waiting for a slot on its network; 1 is next. */
+  | { kind: "place"; place: number; running: number; limit: number }
+  /** The attempt that comes next, of how many. */
+  | { kind: "retry"; attempt: number; of: number; last: Failure | null }
+  | { kind: "gave_up"; attempts: number; last: Failure | null }
+  /** Since when Home Assistant cannot reach it. */
+  | { kind: "away"; since: string | null };
 
 export interface Waiting extends Device {
   installed: string | null;
@@ -41,7 +63,7 @@ export interface Waiting extends Device {
   reason: Reason;
   /** The earliest moment it may start, where that is known. */
   at: string | null;
-  attempts: number;
+  cause: Cause | null;
 }
 
 /** The waiting updates that share a reason, in the order the add-on weighs them. */
@@ -51,6 +73,8 @@ export interface Group {
   network: Protocol | null;
   /** The moment every update in the group may start, where they share one. */
   at: string | null;
+  /** For a busy network: how many updates run on it, of how many it may. */
+  busy: { running: number; limit: number } | null;
   devices: Waiting[];
 }
 
@@ -62,8 +86,7 @@ export interface Happened {
   at: string;
   installed: string | null;
   target: string | null;
-  attempt: number;
-  /** What Home Assistant or the bridge said, for "Details" only. */
+  /** What Home Assistant or the bridge said about a failure. */
   detail: string | null;
 }
 

@@ -19,7 +19,8 @@
   },
   "running": {
     "since": "since {time}",
-    "percent": "{percent}%"
+    "percent": "{percent}%",
+    "by_hand": "started by hand"
   },
   "wait": {
     "none": "No updates waiting",
@@ -28,13 +29,14 @@
     },
     "outside_window": {
       "status": "Outside the time window",
-      "at": "Window from {time}"
+      "at": "Window {start}–{end} · starts from {time}"
     },
     "in_use": {
       "status": "In use"
     },
     "network_busy": {
-      "status": "Network busy"
+      "status": "Network busy",
+      "busy": "{running} of {limit} {network} update running | {running} of {limit} {network} updates running"
     },
     "retry": {
       "status": "Next try",
@@ -49,7 +51,7 @@
       "fix": "Check power or batteries."
     },
     "disabled": {
-      "status": "Disabled (limit 0)",
+      "status": "{network} limit 0",
       "fix": "Set “{network} updates at once” to 1 in the add-on options."
     }
   },
@@ -71,16 +73,45 @@
       "status": "Given up"
     }
   },
-  "details": {
-    "show": "Details",
-    "hide": "Hide details",
-    "entity": "Entity",
-    "attempt": "Attempt",
-    "attempts": "Attempts",
-    "reason": "Reason",
-    "message": "Message",
-    "started": "Started",
-    "by_hand": "by hand in Home Assistant"
+  "cause": {
+    "load": "{watts} W (limit {limit} W)",
+    "quiet": "below {limit} W for {below} min",
+    "free_in": "free in {minutes} min",
+    "state": {
+      "light": {
+        "on": "Light on"
+      },
+      "switch": {
+        "on": "Switch on"
+      },
+      "fan": {
+        "on": "Fan on"
+      },
+      "cover": {
+        "opening": "Cover opening",
+        "closing": "Cover closing"
+      },
+      "valve": {
+        "opening": "Valve opening",
+        "closing": "Valve closing"
+      },
+      "media_player": {
+        "playing": "Playing"
+      }
+    },
+    "place": "Place {place}",
+    "attempt": "Attempt {attempt} of {of}",
+    "attempts": "{count} attempt | {count} attempts",
+    "failed": "{outcome} {time}",
+    "last": "last {time}",
+    "said": "{text}: {detail}",
+    "next": "next {time}",
+    "away": "unreachable since {time}",
+    "outcome": {
+      "interrupted": "interrupted",
+      "did_not_start": "did not start",
+      "refused": "refused"
+    }
   },
   "time": {
     "tomorrow": "tomorrow, {time}",

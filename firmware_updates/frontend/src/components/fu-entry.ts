@@ -2,31 +2,26 @@
 //
 // Every list on the page is made of these, so a state looks the same wherever
 // it appears. A row shows only what is its own - name, network, versions, a
-// time, progress; a state its group already shows is left out. Technical
-// detail waits behind the chevron.
+// time, progress, and the facts of its cause; a state its group already
+// shows is left out.
 
-import { mdiChevronDown } from "@mdi/js";
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
 import { deviceName } from "../ha";
 import { t } from "../i18n";
-import type { Detail, Row } from "../rows";
+import type { Row } from "../rows";
 import { base, line, tones } from "../theme";
 import { network } from "../words";
 import "./fu-badge";
 import "./fu-chip";
-import { icon } from "./fu-icon";
 import { LOOK } from "./look";
 
 export class FuEntry extends LitElement {
   static override properties = {
     row: { attribute: false },
-    open: { state: true },
   };
 
   row!: Row;
-  /** Whether the technical detail is shown. */
-  open = false;
 
   static override styles = [
     base,
@@ -38,6 +33,10 @@ export class FuEntry extends LitElement {
       }
       .row {
         align-items: start;
+      }
+      /* Lets a long cause shrink to the row instead of widening the page. */
+      .content {
+        min-width: 0;
       }
       .line {
         display: flex;
@@ -67,7 +66,8 @@ export class FuEntry extends LitElement {
         gap: 4px 10px;
       }
       .versions,
-      time {
+      time,
+      .cause {
         font-size: 13px;
         color: var(--fu-muted);
         font-variant-numeric: tabular-nums;
@@ -100,67 +100,29 @@ export class FuEntry extends LitElement {
         color: var(--tone);
         font-variant-numeric: tabular-nums;
       }
-      .chevron {
-        display: grid;
-        place-items: center;
-        margin-top: 2px;
-        padding: 4px;
-        border: 0;
-        border-radius: 8px;
-        background: none;
-        color: var(--fu-muted);
-        cursor: pointer;
-      }
-      /* The chevron sits on the row's first line, beside the symbol where there is one. */
-      .own .chevron {
-        margin-top: 6px;
-      }
-      .chevron:focus-visible {
-        outline: 2px solid var(--fu-primary);
-      }
-      .chevron svg.icon {
-        transition: transform 0.2s ease;
-      }
-      .chevron[aria-expanded="true"] svg.icon {
-        transform: rotate(180deg);
-      }
-      dl {
-        display: grid;
-        grid-template-columns: max-content 1fr;
-        gap: 4px 12px;
-        margin: 8px 0 0;
-        padding: 10px 12px;
-        border-radius: 12px;
-        background: var(--fu-surface-2);
-        font-size: 13px;
-        color: var(--fu-muted);
-      }
-      dt {
-        font-weight: 600;
-      }
-      dd {
-        margin: 0;
+      /* Narrow, the facts break between each other; a long message is cut short. */
+      .cause {
+        display: flex;
+        flex-wrap: wrap;
         min-width: 0;
+        max-width: 100%;
       }
-      code {
-        font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-        font-size: 12px;
-        word-break: break-word;
+      .cause span {
+        flex: none;
+      }
+      .cause span:not(:last-child)::after {
+        content: " · ";
+        white-space: pre;
+      }
+      .cause .long {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       @media (max-width: 600px) {
-        /* A value needs the whole width there, or an entity id breaks apart. */
-        dl {
-          grid-template-columns: 1fr;
-          gap: 0;
-        }
-        dd + dt {
-          margin-top: 6px;
-        }
         .own .line {
           min-height: 36px;
-        }
-        .own .chevron {
-          margin-top: 4px;
         }
         /* Narrow, the facts always take their own line, so every row breaks alike. */
         .facts {
@@ -187,11 +149,15 @@ export class FuEntry extends LitElement {
     </div>`;
   }
 
-  /** The technical detail that has a value; the chevron opens it. */
-  private details(): Detail[] {
-    return this.row.details.filter(
-      ([, value]) => value !== null && value !== undefined && value !== "",
-    );
+  private cause(): TemplateResult | typeof nothing {
+    if (!this.row.cause.length) return nothing;
+    return html`<span class="cause">
+      ${this.row.cause.map((fact) =>
+        fact.long
+          ? html`<span class="long" title=${fact.text}>${fact.text}</span>`
+          : html`<span>${fact.text}</span>`,
+      )}
+    </span>`;
   }
 
   /** The bar and its number take the row's tone, like its badge and chip. */
@@ -203,10 +169,9 @@ export class FuEntry extends LitElement {
   override render(): TemplateResult {
     const row = this.row;
     const look = row.state ? LOOK[row.state] : undefined;
-    const details = this.details();
     return html`<div class="row line-grid ${look ? "own" : ""}">
       ${look ? html`<fu-badge .symbol=${look[0]} .tone=${look[1]}></fu-badge>` : html`<span></span>`}
-      <div>
+      <div class="content">
         <div class="line">
           <h3>${deviceName(row.name, row.deviceId)}</h3>
           <span class="pills">
@@ -219,29 +184,10 @@ export class FuEntry extends LitElement {
             <span class="versions">${row.versions}</span>
             ${row.when ? html`<time>${row.when}</time>` : nothing}
           </span>
+          ${this.cause()}
         </div>
         ${this.bar()}
-        ${this.open && details.length
-          ? html`<dl>
-              ${details.map(
-                ([label, value]) =>
-                  html`<dt>${label}</dt>
-                    <dd><code>${String(value)}</code></dd>`,
-              )}
-            </dl>`
-          : nothing}
       </div>
-      ${details.length
-        ? html`<button
-            class="chevron"
-            aria-expanded=${this.open ? "true" : "false"}
-            aria-label=${t(this.open ? "details.hide" : "details.show")}
-            title=${t(this.open ? "details.hide" : "details.show")}
-            @click=${() => (this.open = !this.open)}
-          >
-            ${icon(mdiChevronDown)}
-          </button>`
-        : nothing}
     </div>`;
   }
 }
