@@ -19,7 +19,8 @@
   },
   "running": {
     "since": "seit {time}",
-    "percent": "{percent} %"
+    "percent": "{percent} %",
+    "by_hand": "von Hand gestartet"
   },
   "wait": {
     "none": "Keine wartenden Updates",
@@ -28,13 +29,14 @@
     },
     "outside_window": {
       "status": "Außerhalb des Zeitfensters",
-      "at": "Zeitfenster ab {time}"
+      "at": "Zeitfenster {start}–{end} · Start ab {time}"
     },
     "in_use": {
       "status": "In Benutzung"
     },
     "network_busy": {
-      "status": "Netz belegt"
+      "status": "Netz belegt",
+      "busy": "{running} von {limit} {network}-Update läuft | {running} von {limit} {network}-Updates laufen"
     },
     "retry": {
       "status": "Nächster Versuch",
@@ -42,14 +44,14 @@
     },
     "gave_up": {
       "status": "Pausiert bis neue Firmware",
-      "fix": "Früher: Strom oder Batterien und Abstand prüfen, dann das Update auf der Geräteseite von Hand starten."
+      "fix": "Sofort: Strom oder Batterien und Abstand prüfen, dann das Update auf der Geräteseite von Hand starten."
     },
     "unavailable": {
       "status": "Nicht erreichbar",
       "fix": "Strom oder Batterien prüfen."
     },
     "disabled": {
-      "status": "Deaktiviert (Limit 0)",
+      "status": "{network}-Limit 0",
       "fix": "In den Add-on-Optionen „{network}-Updates gleichzeitig“ auf 1 stellen."
     }
   },
@@ -71,16 +73,45 @@
       "status": "Aufgegeben"
     }
   },
-  "details": {
-    "show": "Details",
-    "hide": "Details ausblenden",
-    "entity": "Entität",
-    "attempt": "Versuch",
-    "attempts": "Versuche",
-    "reason": "Grund",
-    "message": "Meldung",
-    "started": "Gestartet",
-    "by_hand": "von Hand in Home Assistant"
+  "cause": {
+    "load": "{watts} W (Grenze {limit} W)",
+    "quiet": "unter {limit} W seit {below} min",
+    "free_in": "frei in {minutes} min",
+    "state": {
+      "light": {
+        "on": "Licht an"
+      },
+      "switch": {
+        "on": "Schalter an"
+      },
+      "fan": {
+        "on": "Lüfter an"
+      },
+      "cover": {
+        "opening": "Rollo fährt auf",
+        "closing": "Rollo fährt zu"
+      },
+      "valve": {
+        "opening": "Ventil öffnet",
+        "closing": "Ventil schließt"
+      },
+      "media_player": {
+        "playing": "Spielt"
+      }
+    },
+    "place": "Platz {place}",
+    "attempt": "Versuch {attempt} von {of}",
+    "attempts": "{count} Versuch | {count} Versuche",
+    "failed": "{outcome} {time}",
+    "last": "zuletzt {time}",
+    "said": "{text}: {detail}",
+    "next": "nächster {time}",
+    "away": "nicht erreichbar seit {time}",
+    "outcome": {
+      "interrupted": "abgebrochen",
+      "did_not_start": "nicht gestartet",
+      "refused": "abgelehnt"
+    }
   },
   "time": {
     "tomorrow": "morgen, {time}",

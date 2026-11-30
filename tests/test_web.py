@@ -18,6 +18,7 @@ from firmware_updates import policy
 from firmware_updates.config import Protocol
 from firmware_updates.homeassistant import Refused
 from firmware_updates.inventory import Target
+from firmware_updates.store import Event, Outcome
 from firmware_updates.web import app as web_app
 from firmware_updates.web import create_app
 
@@ -95,7 +96,6 @@ async def test_a_running_update_shows_its_progress(
     assert running["protocol"] == "zigbee"
     assert (running["installed"], running["latest"]) == ("1.0", "1.1")
     assert running["progress"] == 42
-    assert running["attempt"] == 1
     assert running["by_hand"] is False
     assert running["since"] is not None
 
@@ -111,7 +111,7 @@ async def test_an_update_started_by_hand_runs_without_a_number(
 
     assert running["by_hand"] is True
     assert running["progress"] is None
-    assert (running["since"], running["attempt"]) == (None, None)
+    assert running["since"] is None
 
 
 async def test_waiting_devices_carry_their_reason_and_time(
@@ -130,7 +130,7 @@ async def test_waiting_devices_carry_their_reason_and_time(
     assert waiting["entity_id"] == light
     assert waiting["reason"] == "outside_window"
     assert waiting["at"] == "2026-01-16T01:00:00+00:00"
-    assert waiting["attempts"] == 0
+    assert waiting["cause"] is None
     assert body["schedule"] == {
         "mode": "window",
         "start": "01:00",
@@ -164,10 +164,10 @@ def test_the_queue_is_grouped_by_reason_in_the_order_of_the_rules() -> None:
         decision("d", None, policy.Reason.DISABLED),
     ]
 
-    groups = web_app.groups(plan, {})
+    groups = web_app.groups(plan)
 
     assert [g["reason"] for g in groups] == ["disabled", "retry", "network_busy"]
-    assert [g["network"] for g in groups] == ["zigbee", None, None]
+    assert [g["network"] for g in groups] == ["zigbee", None, "zigbee"]
     assert [d["entity_id"] for d in groups[2]["devices"]] == ["update.a", "update.c"]
     assert groups[2]["at"] is None
 
@@ -180,7 +180,7 @@ def test_each_network_set_to_no_updates_is_a_group_of_its_own() -> None:
     )
     plan = [matter, decision("z", None, disabled)]
 
-    groups = web_app.groups(plan, {})
+    groups = web_app.groups(plan)
 
     assert [(g["reason"], g["network"]) for g in groups] == [
         ("disabled", "zigbee"),
@@ -190,8 +190,8 @@ def test_each_network_set_to_no_updates_is_a_group_of_its_own() -> None:
 
 def test_a_shared_time_is_said_once_and_a_differing_one_per_device() -> None:
     later = NOON + timedelta(hours=1)
-    same = web_app.groups([decision("a", NOON), decision("b", NOON)], {})
-    differing = web_app.groups([decision("a", NOON), decision("b", later)], {})
+    same = web_app.groups([decision("a", NOON), decision("b", NOON)])
+    differing = web_app.groups([decision("a", NOON), decision("b", later)])
 
     assert same[0]["at"] == NOON.isoformat()
     assert differing[0]["at"] is None
@@ -287,3 +287,62 @@ async def test_the_page_and_its_words(
 
 def test_without_a_build_there_is_no_version(tmp_path: Path) -> None:
     assert web_app.page_version(tmp_path) is None
+
+
+FAILED = Event("update.a", "A", Outcome.INTERRUPTED, NOON, "1.0", "1.1", 1, "gone")
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        (None, None),
+        (policy.Load(1850.0, 5.0), {"kind": "load", "watts": 1850.0, "limit": 5.0}),
+        (
+            policy.Quiet(timedelta(minutes=8), timedelta(minutes=7), 5.0),
+            {"kind": "quiet", "below_for_s": 480, "free_in_s": 420, "limit": 5.0},
+        ),
+        (
+            policy.Active("light", "on"),
+            {"kind": "state", "domain": "light", "state": "on"},
+        ),
+        (
+            policy.Place(3, 2, 2),
+            {"kind": "place", "place": 3, "running": 2, "limit": 2},
+        ),
+        (
+            policy.Retry(2, 5, FAILED),
+            {
+                "kind": "retry",
+                "attempt": 2,
+                "of": 5,
+                "last": {
+                    "outcome": "interrupted",
+                    "at": NOON.isoformat(),
+                    "detail": "gone",
+                },
+            },
+        ),
+        (
+            policy.GaveUp(5, None),
+            {"kind": "gave_up", "attempts": 5, "last": None},
+        ),
+        (policy.Away(NOON), {"kind": "away", "since": NOON.isoformat()}),
+    ],
+)
+def test_each_cause_is_sent_with_its_values(
+    value: policy.Cause | None, shown: dict[str, Any] | None
+) -> None:
+    assert web_app.cause(value) == shown
+
+
+def test_a_busy_network_says_once_how_many_run_and_each_device_its_place() -> None:
+    busy = policy.Reason.NETWORK_BUSY
+    plan = [
+        dataclasses.replace(decision(name, None, busy), cause=policy.Place(n, 2, 2))
+        for n, name in enumerate(("a", "b"), start=1)
+    ]
+
+    (group,) = web_app.groups(plan)
+
+    assert (group["network"], group["busy"]) == ("zigbee", {"running": 2, "limit": 2})
+    assert [d["cause"]["place"] for d in group["devices"]] == [1, 2]

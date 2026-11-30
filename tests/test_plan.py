@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
 from firmware_updates import policy
@@ -17,6 +17,10 @@ def reasons(queue: Queue) -> dict[str, tuple[Reason, datetime | None]]:
     return {
         d.target.entity_id: (d.reason, d.at) for d in queue.engine.plan(queue.clock.now)
     }
+
+
+def causes(queue: Queue) -> dict[str, policy.Cause | None]:
+    return {d.target.entity_id: d.cause for d in queue.engine.plan(queue.clock.now)}
 
 
 async def read(queue: Queue) -> None:
@@ -191,3 +195,145 @@ async def test_a_device_in_use_on_a_busy_network_is_named_as_in_use(
     await read(queue)
 
     assert reasons(queue) == {lamp: (Reason.IN_USE, None)}
+
+
+def plug(home: FakeHome, watts: str) -> str:
+    """A plug with a switch that is on and a power reading of watts."""
+    entity = home.zigbee("Laundry Plug")
+    device_id = home.device_of(entity)
+    home.entity("switch.laundry_plug", "mqtt", device_id)
+    home.set("switch.laundry_plug", "on")
+    home.entity("sensor.laundry_plug_power", "mqtt", device_id)
+    home.set(
+        "sensor.laundry_plug_power",
+        watts,
+        device_class="power",
+        unit_of_measurement="W",
+    )
+    return entity
+
+
+async def test_a_device_in_use_names_the_state_that_shows_it(
+    home: FakeHome, queue: Queue
+) -> None:
+    lamp = home.matter("Desk Lamp")
+    home.entity("light.desk_lamp", "matter", home.device_of(lamp))
+    home.set("light.desk_lamp", "on")
+    await read(queue)
+
+    assert causes(queue) == {lamp: policy.Active("light", "on")}
+
+
+async def test_a_plug_drawing_power_names_its_load_and_the_limit(
+    home: FakeHome, queue: Queue
+) -> None:
+    entity = plug(home, "1850")
+    await read(queue)
+
+    assert causes(queue) == {entity: policy.Load(1850.0, 5.0)}
+
+
+async def test_a_quiet_plug_says_how_long_it_was_quiet_and_how_long_to_go(
+    home: FakeHome, queue: Queue
+) -> None:
+    entity = plug(home, "1850")
+    await read(queue)
+    queue.engine.plan(queue.clock.now)
+    home.set("sensor.laundry_plug_power", "2")
+    await read(queue)
+    queue.clock.advance(minutes=8)
+
+    assert causes(queue) == {
+        entity: policy.Quiet(
+            timedelta(minutes=8), policy.LOAD_QUIET - timedelta(minutes=8), 5.0
+        )
+    }
+
+
+async def test_a_quiet_plug_counts_from_the_start_until_it_was_seen_loaded(
+    home: FakeHome, queue: Queue
+) -> None:
+    entity = plug(home, "0.4")
+    await read(queue)
+    queue.clock.advance(minutes=3)
+
+    (cause,) = causes(queue).values()
+    assert isinstance(cause, policy.Quiet)
+    assert cause.below_for == timedelta(minutes=3)
+    assert entity in causes(queue)
+
+
+async def test_a_light_on_a_plug_that_measures_is_named_as_the_light(
+    home: FakeHome, queue: Queue
+) -> None:
+    entity = plug(home, "0.4")
+    home.entity("light.laundry_plug", "mqtt", home.device_of(entity))
+    home.set("light.laundry_plug", "on")
+    await read(queue)
+
+    assert causes(queue) == {entity: policy.Active("light", "on")}
+
+
+async def test_a_busy_network_numbers_its_queue_in_the_order_it_starts(
+    home: FakeHome, queue: Queue
+) -> None:
+    running = home.zigbee("Hall Light")
+    home.set(running, in_progress=True)
+    first = home.zigbee("Desk Lamp")
+    second = home.zigbee("Porch Light")
+    sensor = home.matter("Window Sensor")
+    await queue.step()
+
+    found = causes(queue)
+    order = [d.target.entity_id for d in queue.engine.plan(queue.clock.now)]
+    places = {found[e].place: e for e in (first, second)}  # type: ignore[union-attr]
+    assert [places[1], places[2]] == [e for e in order if e in (first, second)]
+    assert found[first] == policy.Place(found[first].place, 1, 1)  # type: ignore[union-attr]
+    assert sensor not in found
+
+
+async def test_a_retry_names_its_attempt_and_how_the_last_one_ended(
+    home: FakeHome, queue: Queue
+) -> None:
+    light = home.zigbee("Hall Light")
+    home.errors.append(Refused("Device is busy"))
+    await queue.step()
+    await queue.step()
+
+    cause = causes(queue)[light]
+    assert isinstance(cause, policy.Retry)
+    assert (cause.attempt, cause.of) == (2, policy.MAX_ATTEMPTS)
+    assert cause.last is not None
+    assert (cause.last.outcome, cause.last.detail) == ("refused", "Device is busy")
+
+
+async def test_a_device_given_up_names_its_attempts_and_the_last_failure(
+    home: FakeHome, queue: Queue
+) -> None:
+    light = home.zigbee("Hall Light")
+    for _ in range(policy.MAX_ATTEMPTS):
+        home.errors.append(Refused("Device is busy"))
+        await queue.step()
+        await queue.step()
+        queue.clock.advance(hours=24, minutes=1)
+
+    cause = causes(queue)[light]
+    assert isinstance(cause, policy.GaveUp)
+    assert cause.attempts == policy.MAX_ATTEMPTS
+    assert cause.last is not None
+    assert cause.last.outcome == "refused"
+
+
+async def test_an_unreachable_device_says_since_when(
+    home: FakeHome, queue: Queue
+) -> None:
+    light = home.zigbee("Hall Light")
+    queue.clock.now = NOON
+    await queue.step()
+    home.set(light, "unavailable")
+    home.states[light]["last_changed"] = "2026-01-15T11:40:00+00:00"
+    await read(queue)
+
+    assert causes(queue) == {
+        light: policy.Away(datetime(2026, 1, 15, 11, 40, tzinfo=UTC))
+    }

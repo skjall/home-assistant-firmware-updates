@@ -182,7 +182,10 @@ export class FuApp extends LitElement {
           ${queue.waiting.length
             ? queue.waiting.map(
                 (group) =>
-                  html`<fu-list .head=${groupHead(group)} .rows=${groupRows(group)}></fu-list>`,
+                  html`<fu-list
+                    .head=${groupHead(group, queue.schedule)}
+                    .rows=${groupRows(group)}
+                  ></fu-list>`,
               )
             : html`<fu-list .empty=${t("wait.none")}></fu-list>`}
         </div>

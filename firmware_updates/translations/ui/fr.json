@@ -19,7 +19,8 @@
   },
   "running": {
     "since": "depuis {time}",
-    "percent": "{percent} %"
+    "percent": "{percent} %",
+    "by_hand": "lancé à la main"
   },
   "wait": {
     "none": "Aucune mise à jour en attente",
@@ -28,13 +29,14 @@
     },
     "outside_window": {
       "status": "Hors plage horaire",
-      "at": "Plage à partir de {time}"
+      "at": "Plage {start}–{end} · démarrage à partir de {time}"
     },
     "in_use": {
       "status": "En cours d'utilisation"
     },
     "network_busy": {
-      "status": "Réseau occupé"
+      "status": "Réseau occupé",
+      "busy": "{running} sur {limit} mise à jour {network} en cours | {running} sur {limit} mises à jour {network} en cours"
     },
     "retry": {
       "status": "Prochain essai",
@@ -42,14 +44,14 @@
     },
     "gave_up": {
       "status": "En pause jusqu'au nouveau firmware",
-      "fix": "Plus tôt : vérifier l'alimentation ou les piles et la distance, puis lancer la mise à jour à la main sur la page de l'appareil."
+      "fix": "Tout de suite : vérifier l'alimentation ou les piles et la distance, puis lancer la mise à jour à la main sur la page de l'appareil."
     },
     "unavailable": {
       "status": "Injoignable",
       "fix": "Vérifier l'alimentation ou les piles."
     },
     "disabled": {
-      "status": "Désactivé (limite 0)",
+      "status": "Limite {network} 0",
       "fix": "Régler « Mises à jour {network} simultanées » sur 1 dans les options du module."
     }
   },
@@ -71,16 +73,45 @@
       "status": "Abandonné"
     }
   },
-  "details": {
-    "show": "Détails",
-    "hide": "Masquer les détails",
-    "entity": "Entité",
-    "attempt": "Essai",
-    "attempts": "Essais",
-    "reason": "Raison",
-    "message": "Message",
-    "started": "Démarré",
-    "by_hand": "à la main dans Home Assistant"
+  "cause": {
+    "load": "{watts} W (limite {limit} W)",
+    "quiet": "sous {limit} W depuis {below} min",
+    "free_in": "libre dans {minutes} min",
+    "state": {
+      "light": {
+        "on": "Lumière allumée"
+      },
+      "switch": {
+        "on": "Interrupteur allumé"
+      },
+      "fan": {
+        "on": "Ventilateur allumé"
+      },
+      "cover": {
+        "opening": "Volet en ouverture",
+        "closing": "Volet en fermeture"
+      },
+      "valve": {
+        "opening": "Vanne en ouverture",
+        "closing": "Vanne en fermeture"
+      },
+      "media_player": {
+        "playing": "En lecture"
+      }
+    },
+    "place": "Place {place}",
+    "attempt": "Essai {attempt} sur {of}",
+    "attempts": "{count} essai | {count} essais",
+    "failed": "{outcome} {time}",
+    "last": "dernier {time}",
+    "said": "{text} : {detail}",
+    "next": "prochain {time}",
+    "away": "injoignable depuis {time}",
+    "outcome": {
+      "interrupted": "interrompu",
+      "did_not_start": "pas démarré",
+      "refused": "refusé"
+    }
   },
   "time": {
     "tomorrow": "demain, {time}",

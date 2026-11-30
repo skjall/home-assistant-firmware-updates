@@ -19,7 +19,8 @@
   },
   "running": {
     "since": "desde {time}",
-    "percent": "{percent} %"
+    "percent": "{percent} %",
+    "by_hand": "iniciado a mano"
   },
   "wait": {
     "none": "Ninguna actualización en espera",
@@ -28,13 +29,14 @@
     },
     "outside_window": {
       "status": "Fuera de la franja horaria",
-      "at": "Franja desde {time}"
+      "at": "Franja {start}–{end} · empieza a partir de {time}"
     },
     "in_use": {
       "status": "En uso"
     },
     "network_busy": {
-      "status": "Red ocupada"
+      "status": "Red ocupada",
+      "busy": "{running} de {limit} actualización {network} en curso | {running} de {limit} actualizaciones {network} en curso"
     },
     "retry": {
       "status": "Próximo intento",
@@ -42,14 +44,14 @@
     },
     "gave_up": {
       "status": "En pausa hasta nuevo firmware",
-      "fix": "Antes: comprobar la alimentación o las pilas y la distancia, luego iniciar la actualización a mano en la página del dispositivo."
+      "fix": "Ya mismo: comprobar la alimentación o las pilas y la distancia, luego iniciar la actualización a mano en la página del dispositivo."
     },
     "unavailable": {
       "status": "No disponible",
       "fix": "Comprobar la alimentación o las pilas."
     },
     "disabled": {
-      "status": "Desactivado (límite 0)",
+      "status": "Límite {network} 0",
       "fix": "Poner a 1 «Actualizaciones {network} a la vez» en las opciones del complemento."
     }
   },
@@ -71,16 +73,45 @@
       "status": "Abandonado"
     }
   },
-  "details": {
-    "show": "Detalles",
-    "hide": "Ocultar detalles",
-    "entity": "Entidad",
-    "attempt": "Intento",
-    "attempts": "Intentos",
-    "reason": "Motivo",
-    "message": "Mensaje",
-    "started": "Iniciado",
-    "by_hand": "a mano en Home Assistant"
+  "cause": {
+    "load": "{watts} W (límite {limit} W)",
+    "quiet": "por debajo de {limit} W desde hace {below} min",
+    "free_in": "libre en {minutes} min",
+    "state": {
+      "light": {
+        "on": "Luz encendida"
+      },
+      "switch": {
+        "on": "Interruptor encendido"
+      },
+      "fan": {
+        "on": "Ventilador encendido"
+      },
+      "cover": {
+        "opening": "Persiana subiendo",
+        "closing": "Persiana bajando"
+      },
+      "valve": {
+        "opening": "Válvula abriéndose",
+        "closing": "Válvula cerrándose"
+      },
+      "media_player": {
+        "playing": "Reproduciendo"
+      }
+    },
+    "place": "Puesto {place}",
+    "attempt": "Intento {attempt} de {of}",
+    "attempts": "{count} intento | {count} intentos",
+    "failed": "{outcome} {time}",
+    "last": "último {time}",
+    "said": "{text}: {detail}",
+    "next": "siguiente {time}",
+    "away": "no disponible desde {time}",
+    "outcome": {
+      "interrupted": "interrumpido",
+      "did_not_start": "no empezó",
+      "refused": "rechazado"
+    }
   },
   "time": {
     "tomorrow": "mañana, {time}",

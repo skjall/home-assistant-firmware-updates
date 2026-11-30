@@ -46,19 +46,22 @@ Open **Firmware Updates** in the sidebar. The top line counts what is active
 and what is queued, and names the time window.
 
 - **Active**: the updates running now, with progress where the device
-  reports it.
+  reports it, since when, and whether it was started by hand.
 - **Queue**: every update still to come, grouped by why it waits: limit 0,
   given up (paused until new firmware), not reachable, next try, outside
-  the time window, in use, network busy. Each group says its reason, how
-  many devices it holds and, where all share it, when they start. Where
-  only you can clear the reason, the group says what to do. A device that
-  waits for several reasons is listed under the one that decides when it
-  can start.
+  the time window, in use, network busy. Each group says once what all its
+  devices share: the reason, how many devices it holds, the time window,
+  how many updates run on a busy network. Where only you can clear the
+  reason, the group says what to do. A device that waits for several
+  reasons is listed under the one that decides when it can start.
 - **History**: the recent attempts with their result.
 
-Each row shows the device, its network and the version change. The page
-only shows; it changes nothing. What Zigbee2MQTT or Home Assistant said
-about a failed update is under **Details**.
+Each row shows the device, its network, the version change and its own
+facts: the power it draws and the limit, how long it has been below the
+limit and when it is free, which state shows it in use (light on, cover
+moving, playing), its place on a busy network, the attempt and how the last
+one ended with what Zigbee2MQTT or Home Assistant said, since when it is
+not reachable. The page only shows; it changes nothing.
 
 ## Options
 

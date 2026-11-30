@@ -42,12 +42,14 @@ class Engine:
         options: Options,
         store: Store,
         clock: Callable[[], datetime],
+        started: datetime | None = None,
     ) -> None:
         """Resume what the store remembers.
 
         An attempt that was running when the add-on stopped is followed on
         from now: the grace periods start again, so a restart alone never
-        counts against a device.
+        counts against a device. started is when the add-on began to watch
+        loads, the clock's present unless given.
         """
         self.options = options
         self.store = store
@@ -57,7 +59,7 @@ class Engine:
         self._calls: dict[str, asyncio.Task[None]] = {}
         #: When each device last drew more than the in-use load.
         self._loaded_at: dict[str, datetime] = {}
-        self._started = clock()
+        self._started = started or clock()
         self.wake = asyncio.Event()
         #: Whether the inventory is Home Assistant's current view; before the
         #: first read, or once the connection is lost, it says nothing.
@@ -87,10 +89,11 @@ class Engine:
             self.options,
             now,
             lambda device_id: self._in_use(device_id, now),
+            self.store.last_failure,
         )
 
-    def _in_use(self, device_id: str | None, now: datetime) -> bool:
-        """Whether restarting the device now would interrupt its use.
+    def _in_use(self, device_id: str | None, now: datetime) -> policy.Use | None:
+        """Return why restarting the device now would interrupt its use, if it would.
 
         A device that measures its load is free only once the load stayed at
         or below the limit for a while; until a reading is seen above it,
@@ -98,14 +101,19 @@ class Engine:
         """
         load = self.inventory.load(device_id)
         if load is None or device_id is None:
-            return self.inventory.active(device_id, switches=True)
-        if load > self.options.in_use_load:
+            active = self.inventory.active(device_id, switches=True)
+            return policy.Active(*active) if active else None
+        limit = self.options.in_use_load
+        if load > limit:
             self._loaded_at[device_id] = now
-        loaded_at = self._loaded_at.get(device_id, self._started)
-        return (
-            self.inventory.active(device_id, switches=False)
-            or now - loaded_at < policy.LOAD_QUIET
-        )
+            return policy.Load(load, limit)
+        active = self.inventory.active(device_id, switches=False)
+        if active:
+            return policy.Active(*active)
+        below_for = now - self._loaded_at.get(device_id, self._started)
+        if below_for < policy.LOAD_QUIET:
+            return policy.Quiet(below_for, policy.LOAD_QUIET - below_for, limit)
+        return None
 
     def on_state_changed(self, event: dict[str, Any]) -> None:
         """Take a state_changed event and wake the queue if it matters."""

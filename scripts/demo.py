@@ -54,9 +54,15 @@ class Home:
         state: str = "on",
         progress: float | None = None,
         in_progress: bool = False,
-        light: str | None = None,
+        uses: dict[str, str] | None = None,
+        watts: float | None = None,
+        changed: datetime | None = None,
     ) -> str:
-        """Add a device with an update entity; return the entity id."""
+        """Add a device with an update entity; return the entity id.
+
+        uses gives the state of each entity that shows how the device is used,
+        by domain ({"light": "on"}); watts adds a power sensor reading that.
+        """
         number = len(self.devices) + 1
         device_id = f"demo_device_{number}"
         slug = name.lower().replace(" ", "_")
@@ -82,6 +88,7 @@ class Home:
             {
                 "entity_id": entity_id,
                 "state": state,
+                "last_changed": changed.isoformat() if changed else None,
                 "attributes": {
                     "installed_version": installed,
                     "latest_version": latest,
@@ -90,15 +97,19 @@ class Home:
                 },
             }
         )
-        if light is not None:
+        parts = [
+            (f"{domain}.{slug}", value, {}) for domain, value in (uses or {}).items()
+        ]
+        if watts is not None:
+            power = {"device_class": "power", "unit_of_measurement": "W"}
+            parts.append((f"sensor.{slug}_power", str(watts), power))
+        for part, value, attributes in parts:
             self.entities.append(
-                {
-                    "entity_id": f"light.{slug}",
-                    "platform": platform,
-                    "device_id": device_id,
-                }
+                {"entity_id": part, "platform": platform, "device_id": device_id}
             )
-            self.states.append({"entity_id": f"light.{slug}", "state": light})
+            self.states.append(
+                {"entity_id": part, "state": value, "attributes": attributes}
+            )
         return entity_id
 
 
@@ -121,7 +132,13 @@ def record_event(
 
 
 def seed(day: bool, now: datetime) -> Engine:
-    """Fill a queue so that every reason a device can wait for appears."""
+    """Fill a queue so that every reason and cause a device can wait for appears.
+
+    At night: a plug drawing power, one that went quiet a moment ago, a switch,
+    a light, a player and a cover in use, three lights in line for a busy
+    network, two retries, one given up, one away. By day most of them wait
+    for the window, and Matter for its limit.
+    """
     if day:
         # The window closed a moment ago, so everything ready waits for the
         # next one; an update begun before it closed is still running.
@@ -135,7 +152,8 @@ def seed(day: bool, now: datetime) -> Engine:
     end = time((start.hour + 5) % 24, 0)
     options = Options(window_start=start, window_end=end, concurrency=concurrency)
     store = Store(path=Path("demo-queue-never-saved.json"))
-    engine = Engine(options, store, local_now)
+    # Started eight minutes ago, so a plug below its limit is quiet that long.
+    engine = Engine(options, store, local_now, now - timedelta(minutes=8))
     home = Home()
     ago = lambda **delta: now - timedelta(**delta)  # noqa: E731
     closed = datetime.combine(now.date(), end, now.tzinfo)
@@ -168,6 +186,18 @@ def seed(day: bool, now: datetime) -> Engine:
         )
     hall = home.device("Hall Light", Protocol.ZIGBEE)
     store.records[hall] = Record(hall, ago(hours=5))
+    for minutes, name in enumerate(("Porch Light", "Office Light")):
+        light = home.device(name, Protocol.ZIGBEE, installed="2.0", latest="2.2")
+        store.records[light] = Record(light, ago(hours=4, minutes=50 - minutes))
+    washer = home.device(
+        "Washing Machine Plug", Protocol.ZIGBEE, uses={"switch": "on"}, watts=1850
+    )
+    store.records[washer] = Record(washer, ago(hours=4, minutes=40))
+    # Below the limit since the add-on started.
+    dryer = home.device("Dryer Plug", Protocol.ZIGBEE, uses={"switch": "on"}, watts=2.4)
+    store.records[dryer] = Record(dryer, ago(hours=4, minutes=30))
+    desk = home.device("Desk Switch", Protocol.ZIGBEE, uses={"switch": "on"})
+    store.records[desk] = Record(desk, ago(hours=4, minutes=20))
     motion = home.device(
         "Kitchen Motion Sensor", Protocol.ZIGBEE, installed="3.0", latest="3.2"
     )
@@ -177,20 +207,38 @@ def seed(day: bool, now: datetime) -> Engine:
         attempts=1,
         next_attempt=ago(minutes=5) + policy.backoff(1),
     )
+    stairs = home.device("Stairs Light", Protocol.ZIGBEE, installed="1.1", latest="1.2")
+    store.records[stairs] = Record(
+        stairs,
+        ago(hours=4),
+        attempts=2,
+        next_attempt=ago(minutes=40) + policy.backoff(2),
+    )
     garden = home.device("Garden Light", Protocol.ZIGBEE, installed="0.9", latest="1.0")
     store.records[garden] = Record(
         garden, ago(days=2), attempts=5, gave_up=True, target_version="1.0"
     )
     lamp = home.device(
-        "Bedroom Lamp", Protocol.MATTER, installed="1.2.0", latest="1.3.0", light="on"
+        "Bedroom Lamp",
+        Protocol.MATTER,
+        installed="1.2.0",
+        latest="1.3.0",
+        uses={"light": "on"},
     )
     store.records[lamp] = Record(lamp, ago(hours=3))
+    speaker = home.device(
+        "Kitchen Speaker", Protocol.MATTER, uses={"media_player": "playing"}
+    )
+    store.records[speaker] = Record(speaker, ago(hours=3))
+    blind = home.device("Bedroom Blind", Protocol.MATTER, uses={"cover": "closing"})
+    store.records[blind] = Record(blind, ago(hours=3))
     balcony = home.device(
         "Balcony Sensor",
         Protocol.MATTER,
         state="unavailable",
         installed="4.0",
         latest="4.1",
+        changed=ago(minutes=50),
     )
     store.records[balcony] = Record(balcony, ago(hours=2))
     home.device(
@@ -228,6 +276,8 @@ def seed(day: bool, now: datetime) -> Engine:
     )
     event("Front Door Lock", Outcome.DONE, ago(hours=2), 2, ("1.0", "1.1"))
     event("Hallway Switch", Outcome.DONE, ago(minutes=95), 1, ("1.2.0", "1.3.0"))
+    event("Stairs Light", Outcome.INTERRUPTED, ago(hours=2), 1, ("1.1", "1.2"))
+    event("Stairs Light", Outcome.DID_NOT_START, ago(minutes=40), 2, ("1.1", "1.2"))
     event(
         "Kitchen Motion Sensor",
         Outcome.INTERRUPTED,
@@ -314,7 +364,11 @@ def seed_many(now: datetime) -> Engine:
         store.records[entity] = Record(entity, ago(hours=7, minutes=number))
     for number in range(3):
         entity = home.device(
-            next(names), Protocol.ZIGBEE, installed="3.0", latest="3.2", light="on"
+            next(names),
+            Protocol.ZIGBEE,
+            installed="3.0",
+            latest="3.2",
+            uses={"light": "on"},
         )
         store.records[entity] = Record(entity, ago(hours=6, minutes=number))
     for number in range(3):

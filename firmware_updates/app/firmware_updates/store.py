@@ -39,6 +39,11 @@ class Outcome(StrEnum):
     GAVE_UP = "gave_up"
 
 
+#: The outcomes of an attempt that did not finish. Giving up is the queue's
+#: verdict on the attempts before it, not an attempt of its own.
+FAILED = frozenset({Outcome.INTERRUPTED, Outcome.DID_NOT_START, Outcome.REFUSED})
+
+
 def _at(raw: str | None) -> datetime | None:
     return datetime.fromisoformat(raw) if raw else None
 
@@ -122,7 +127,7 @@ class Event:
     installed: str | None
     target: str | None
     attempt: int
-    #: Technical detail, shown behind "Details" only.
+    #: What Home Assistant or the bridge said about a failure, as it said it.
     detail: str | None = None
 
     def to_json(self) -> dict[str, Any]:
@@ -186,6 +191,13 @@ class Store:
         """Remember one finished attempt, newest last."""
         self.history.append(event)
         del self.history[:-HISTORY_LIMIT]
+
+    def last_failure(self, entity_id: str) -> Event | None:
+        """Return the device's most recent attempt that did not finish."""
+        for event in reversed(self.history):
+            if event.entity_id == entity_id and event.outcome in FAILED:
+                return event
+        return None
 
     def save(self) -> None:
         """Write everything, replacing the old file only once the new one is whole."""

@@ -60,3 +60,19 @@ def test_an_unreadable_file_is_kept_aside_not_overwritten(tmp_path: Path) -> Non
     assert store.records == {}
     assert (tmp_path / "queue.unreadable.json").read_text() == "{not json"
     assert not (tmp_path / "queue.json").exists()
+
+
+def test_the_last_failure_skips_successes_and_the_verdict_to_give_up(
+    tmp_path: Path,
+) -> None:
+    store = Store.load(tmp_path)
+    assert store.last_failure("update.a") is None
+    failed = Event("update.a", "A", Outcome.INTERRUPTED, AT, "1.0", "1.1", 1, "gone")
+    store.add(failed)
+    store.add(Event("update.b", "B", Outcome.REFUSED, AT, "1.0", "1.1", 1))
+    store.add(Event("update.a", "A", Outcome.GAVE_UP, AT, "1.0", "1.1", 1))
+
+    assert store.last_failure("update.a") == failed
+
+    store.add(Event("update.a", "A", Outcome.DONE, AT, "1.0", "1.1", 2))
+    assert store.last_failure("update.a") == failed

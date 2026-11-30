@@ -13,7 +13,7 @@ from enum import StrEnum
 
 from .config import InUse, Options, Protocol, Schedule
 from .inventory import Target
-from .store import Record
+from .store import Event, Record
 
 #: The wait after the first, second, ... failed attempt. Short at first, for
 #: the network that only needed a moment; then long enough to land in the
@@ -70,6 +70,73 @@ class Reason(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class Load:
+    """In use: the device draws more than the limit right now."""
+
+    watts: float
+    limit: float
+
+
+@dataclass(frozen=True, slots=True)
+class Quiet:
+    """In use: the load is down, but not yet for LOAD_QUIET."""
+
+    below_for: timedelta
+    free_in: timedelta
+    limit: float
+
+
+@dataclass(frozen=True, slots=True)
+class Active:
+    """In use: one of the device's entities is in a state of use."""
+
+    domain: str
+    state: str
+
+
+#: Why a device counts as in use.
+Use = Load | Quiet | Active
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Network busy: how many run on the network, and where this one stands."""
+
+    #: 1 for the update that starts when the next slot frees.
+    place: int
+    running: int
+    limit: int
+
+
+@dataclass(frozen=True, slots=True)
+class Retry:
+    """Next attempt: which one it is, of how many, and how the last ended."""
+
+    attempt: int
+    of: int
+    last: Event | None
+
+
+@dataclass(frozen=True, slots=True)
+class GaveUp:
+    """Given up: how many attempts failed, and how the last ended."""
+
+    attempts: int
+    last: Event | None
+
+
+@dataclass(frozen=True, slots=True)
+class Away:
+    """Unavailable: since when Home Assistant cannot reach the device."""
+
+    since: datetime | None
+
+
+#: The facts behind a decision, with the values the page shows.
+Cause = Use | Place | Retry | GaveUp | Away
+
+
+@dataclass(frozen=True, slots=True)
 class Decision:
     """One pending update and why it starts or waits."""
 
@@ -77,6 +144,8 @@ class Decision:
     reason: Reason
     #: The earliest moment it may start, where the rules can tell.
     at: datetime | None = None
+    #: The concrete facts behind the reason, where there are any of its own.
+    cause: Cause | None = None
 
 
 def backoff(attempts: int) -> timedelta:
@@ -156,7 +225,8 @@ def plan(
     records: Mapping[str, Record],
     options: Options,
     now: datetime,
-    in_use: Callable[[str | None], bool],
+    in_use: Callable[[str | None], Use | None],
+    last_failure: Callable[[str], Event | None] = lambda entity_id: None,
 ) -> list[Decision]:
     """Decide for every queued update that is not running, oldest first.
 
@@ -167,7 +237,8 @@ def plan(
     start. A device in use is named before a busy network: a busy network is
     the queue's ordinary state, the device's own use is what sets it apart.
     An update passing every rule starts and takes its network's free slot
-    from the ones behind it.
+    from the ones behind it; those left behind are numbered per network in
+    the order they will start.
     """
     open_now = may_start(options, now)
     free = {
@@ -188,29 +259,45 @@ def plan(
             target.entity_id,
         ),
     )
+    behind = dict.fromkeys(Protocol, 0)
     decisions: list[Decision] = []
     for target in queue:
         record = records.get(target.entity_id)
-        if options.concurrency[target.protocol] <= 0:
+        limit = options.concurrency[target.protocol]
+        if limit <= 0:
             decision = Decision(target, Reason.DISABLED)
         elif record is not None and record.gave_up:
-            decision = Decision(target, Reason.GAVE_UP)
+            decision = Decision(
+                target,
+                Reason.GAVE_UP,
+                cause=GaveUp(record.attempts, last_failure(target.entity_id)),
+            )
         elif not target.available:
-            decision = Decision(target, Reason.UNAVAILABLE)
+            decision = Decision(target, Reason.UNAVAILABLE, cause=Away(target.changed))
         elif (
             record is not None
             and record.next_attempt is not None
             and record.next_attempt > now
         ):
             decision = Decision(
-                target, Reason.RETRY, next_start(options, record.next_attempt)
+                target,
+                Reason.RETRY,
+                next_start(options, record.next_attempt),
+                Retry(record.attempt, MAX_ATTEMPTS, last_failure(target.entity_id)),
             )
         elif not open_now:
             decision = Decision(target, Reason.OUTSIDE_WINDOW, next_start(options, now))
-        elif options.devices_in_use is InUse.WAIT and in_use(target.device_id):
-            decision = Decision(target, Reason.IN_USE)
+        elif options.devices_in_use is InUse.WAIT and (use := in_use(target.device_id)):
+            decision = Decision(target, Reason.IN_USE, cause=use)
         elif free[target.protocol] <= 0:
-            decision = Decision(target, Reason.NETWORK_BUSY)
+            behind[target.protocol] += 1
+            decision = Decision(
+                target,
+                Reason.NETWORK_BUSY,
+                cause=Place(
+                    behind[target.protocol], limit - free[target.protocol], limit
+                ),
+            )
         else:
             decision = Decision(target, Reason.STARTS, now)
             free[target.protocol] -= 1
