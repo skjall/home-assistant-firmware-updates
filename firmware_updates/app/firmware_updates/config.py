@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from datetime import time
 from enum import StrEnum
 from pathlib import Path
@@ -70,16 +71,15 @@ def _time(raw: Any, default: time) -> time:
     return time(int(hours), int(minutes))
 
 
-def load_options(
-    path: Path = OPTIONS_FILE, env: dict[str, str] | None = None
-) -> Options:
-    """Read the options the Supervisor wrote, plus the token from the environment."""
-    environ = os.environ if env is None else env
-    raw: dict[str, Any] = {}
-    if path.exists():
-        raw = json.loads(path.read_text(encoding="utf-8"))
+def with_settings(options: Options, raw: Mapping[str, Any]) -> Options:
+    """Return options with the user's settings from raw; the rest stays.
+
+    Settings are what the user sets on the add-on's configuration page; the
+    port, the Supervisor and the data directory come from the environment.
+    """
     defaults = Options()
-    return Options(
+    return replace(
+        options,
         schedule=Schedule(raw.get("schedule", defaults.schedule)),
         window_start=_time(raw.get("window_start"), defaults.window_start),
         window_end=_time(raw.get("window_end"), defaults.window_end),
@@ -91,8 +91,24 @@ def load_options(
             )
             for protocol in Protocol
         },
-        port=int(environ.get("FIRMWARE_UPDATES_PORT", str(defaults.port))),
-        supervisor_url=environ.get("SUPERVISOR_URL", defaults.supervisor_url),
-        supervisor_token=environ.get("SUPERVISOR_TOKEN"),
-        data_dir=Path(environ.get("FIRMWARE_UPDATES_DATA", str(DATA_DIR))),
+    )
+
+
+def load_options(
+    path: Path = OPTIONS_FILE, env: dict[str, str] | None = None
+) -> Options:
+    """Read the options the Supervisor wrote, plus the token from the environment."""
+    environ = os.environ if env is None else env
+    raw: dict[str, Any] = {}
+    if path.exists():
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    defaults = Options()
+    return with_settings(
+        Options(
+            port=int(environ.get("FIRMWARE_UPDATES_PORT", str(defaults.port))),
+            supervisor_url=environ.get("SUPERVISOR_URL", defaults.supervisor_url),
+            supervisor_token=environ.get("SUPERVISOR_TOKEN"),
+            data_dir=Path(environ.get("FIRMWARE_UPDATES_DATA", str(DATA_DIR))),
+        ),
+        raw,
     )

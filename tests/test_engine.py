@@ -555,3 +555,39 @@ async def test_a_power_reading_wakes_the_queue(home: FakeHome, queue: Queue) -> 
     )
 
     assert queue.engine.wake.is_set()
+
+
+async def test_a_renamed_update_keeps_its_place_and_is_not_started_again(
+    home: FakeHome, queue: Queue
+) -> None:
+    plug = home.zigbee("Living Room Plug")
+    await queue.step()
+    assert home.installs == [plug]
+
+    renamed = "update.kitchen_plug"
+    for entity in home.entities:
+        if entity["entity_id"] == plug:
+            entity["entity_id"] = renamed
+    home.states[renamed] = {**home.states.pop(plug), "entity_id": renamed}
+    queue.engine.on_registry_changed(
+        {"action": "update", "entity_id": renamed, "old_entity_id": plug}
+    )
+    await queue.step()
+
+    assert home.installs == [plug]
+    assert list(queue.store.records) == [renamed]
+    assert queue.store.records[renamed].running
+
+
+async def test_options_saved_later_decide_the_next_step(
+    home: FakeHome, tmp_path: Path
+) -> None:
+    light = home.zigbee("Hall Light")
+    queue = Queue(home, Options(data_dir=tmp_path, schedule=Schedule.ALWAYS), tmp_path)
+    queue.clock.now = NOON
+    queue.engine.use_options(Options(data_dir=tmp_path, schedule=Schedule.WINDOW))
+
+    await queue.step()
+
+    assert home.installs == []
+    assert light in queue.store.records

@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
+from typing import Any
 
 import aiohttp
 from aiohttp import web
 
-from .config import Options
+from .config import Options, with_settings
 from .engine import Engine
 from .homeassistant import ConnectionLost, HomeAssistantApi, Refused, connect
 from .store import Store
@@ -32,11 +33,20 @@ def local_now() -> datetime:
     return datetime.now().astimezone()
 
 
-async def follow(api: HomeAssistantApi, engine: Engine) -> None:
-    """Run the queue on one connection until it closes."""
+async def follow(
+    api: HomeAssistantApi,
+    engine: Engine,
+    settings: Callable[[], Awaitable[Options]] | None = None,
+) -> None:
+    """Run the queue on one connection until it closes.
+
+    settings returns the options as the user set them now; the queue decides
+    by them from its next step on.
+    """
     reload = asyncio.Event()
 
-    def registry_changed(_event: dict[str, object]) -> None:
+    def registry_changed(event: dict[str, Any]) -> None:
+        engine.on_registry_changed(event.get("data") or {})
         reload.set()
         engine.wake.set()
 
@@ -54,6 +64,8 @@ async def follow(api: HomeAssistantApi, engine: Engine) -> None:
 
     engine.attach(api)
     reload.set()
+    loop = asyncio.get_running_loop()
+    next_read = loop.time()
     try:
         while not api.closed.is_set():
             if reload.is_set():
@@ -62,6 +74,10 @@ async def follow(api: HomeAssistantApi, engine: Engine) -> None:
                     await api.entities(), await api.devices(), await api.states()
                 )
                 engine.connected = True
+            # Steps follow every state change; the options are read once a tick.
+            if settings is not None and loop.time() >= next_read:
+                engine.use_options(await settings())
+                next_read = loop.time() + TICK
             engine.wake.clear()
             await engine.step()
             with contextlib.suppress(TimeoutError):
@@ -69,6 +85,25 @@ async def follow(api: HomeAssistantApi, engine: Engine) -> None:
     finally:
         # The states stop arriving, so what the page shows would go stale.
         engine.connected = False
+
+
+async def current_options(session: aiohttp.ClientSession, options: Options) -> Options:
+    """Return the options with the settings the user saved, saved or not restarted.
+
+    The Supervisor writes the options file only when the add-on starts, so a
+    window saved on the configuration page would otherwise wait for the next
+    restart, and the queue would go on updating by the old one meanwhile.
+    """
+    url = f"{options.supervisor_url}/addons/self/options/config"
+    headers = {"Authorization": f"Bearer {options.supervisor_token}"}
+    try:
+        async with session.get(url, headers=headers) as response:
+            response.raise_for_status()
+            body = await response.json()
+        return with_settings(options, body.get("data") or {})
+    except (aiohttp.ClientError, ValueError, TimeoutError) as err:
+        _LOGGER.warning("Could not read the current options, keeping them: %s", err)
+        return options
 
 
 async def run(options: Options, clock: Callable[[], datetime] = local_now) -> None:
@@ -88,7 +123,11 @@ async def run(options: Options, clock: Callable[[], datetime] = local_now) -> No
                         session, options.core_websocket_url, options.supervisor_token
                     ) as api:
                         _LOGGER.info("Connected to Home Assistant")
-                        await follow(api, engine)
+                        await follow(
+                            api,
+                            engine,
+                            lambda: current_options(session, engine.options),
+                        )
                 except (aiohttp.ClientError, ConnectionLost, Refused, OSError) as err:
                     _LOGGER.warning("Home Assistant is not reachable: %s", err)
                 await asyncio.sleep(RECONNECT)

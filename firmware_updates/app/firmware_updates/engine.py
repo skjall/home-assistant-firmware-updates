@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -114,6 +115,36 @@ class Engine:
         if below_for < policy.LOAD_QUIET:
             return policy.Quiet(below_for, policy.LOAD_QUIET - below_for, limit)
         return None
+
+    def use_options(self, options: Options) -> None:
+        """Decide by these options from the next step on."""
+        if options == self.options:
+            return
+        _LOGGER.info(
+            "Options changed: schedule %s, window %s to %s",
+            options.schedule,
+            options.window_start.strftime("%H:%M"),
+            options.window_end.strftime("%H:%M"),
+        )
+        self.options = options
+        self.wake.set()
+
+    def on_registry_changed(self, data: dict[str, Any]) -> None:
+        """Keep a device's place when its update entity is renamed.
+
+        Renaming changes the entity id, not the device: its attempts, waits
+        and a running update stay with it, so it is neither started a second
+        time nor given a fresh set of attempts.
+        """
+        old, new = data.get("old_entity_id"), data.get("entity_id")
+        if data.get("action") != "update" or old not in self.store.records or not new:
+            return
+        record = self.store.records.pop(old)
+        record.entity_id = new
+        self.store.records[new] = record
+        if old in self._calls:
+            self._calls[new] = self._calls.pop(old)
+        self.store.save()
 
     def on_state_changed(self, event: dict[str, Any]) -> None:
         """Take a state_changed event and wake the queue if it matters."""
@@ -240,6 +271,17 @@ class Engine:
         )
         self._calls[target.entity_id] = asyncio.create_task(self._install(target))
 
+    def _renamed(self, target: Target) -> Target:
+        """Return the target under the entity id its running call is kept by now.
+
+        The entity may be renamed while Home Assistant carries out the call.
+        """
+        task = asyncio.current_task()
+        current = next(
+            (k for k, v in self._calls.items() if v is task), target.entity_id
+        )
+        return replace(target, entity_id=current)
+
     async def _install(self, target: Target) -> None:
         """Make the call, and settle the attempt if Home Assistant refuses it."""
         actions = self._actions
@@ -257,11 +299,12 @@ class Engine:
                 await actions.interview(target.device_id)
                 await actions.install(target.entity_id)
         except Refused as err:
-            self._settle_failed(target, Outcome.REFUSED, str(err))
+            self._settle_failed(self._renamed(target), Outcome.REFUSED, str(err))
         except ConnectionLost:
             # The answer is lost, not the update: the state decides from here.
             pass
         finally:
+            target = self._renamed(target)
             self._calls.pop(target.entity_id, None)
             record = self.store.records.get(target.entity_id)
             if record is not None and record.running:
