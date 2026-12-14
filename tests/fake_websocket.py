@@ -19,11 +19,21 @@ class FakeCore:
         self.close_after_install = True
         #: Whether Home Assistant has the MQTT integration.
         self.mqtt = True
+        #: The settings the Supervisor reports as saved; None answers 404.
+        self.settings: dict[str, Any] | None = None
 
     def app(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/core/websocket", self.handle)
+        app.router.add_get("/addons/self/options/config", self.options)
         return app
+
+    async def options(self, request: web.Request) -> web.Response:
+        if request.headers.get("Authorization") != f"Bearer {TOKEN}":
+            return web.json_response({"result": "error"}, status=401)
+        if self.settings is None:
+            return web.json_response({"result": "error"}, status=404)
+        return web.json_response({"result": "ok", "data": self.settings})
 
     async def handle(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse()

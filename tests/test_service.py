@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -95,3 +96,51 @@ async def test_without_a_token_it_is_not_an_add_on(tmp_path: Path) -> None:
 
 def test_local_now_carries_a_time_zone() -> None:
     assert service.local_now().tzinfo is not None
+
+
+async def test_a_window_saved_without_a_restart_holds_the_queue(
+    home: FakeHome,
+    aiohttp_server: Server,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import datetime
+
+    home.zigbee("Hall Light")
+    core = FakeCore(home)
+    core.settings = {
+        "schedule": "window",
+        "window_start": "01:00",
+        "window_end": "06:00",
+    }
+    server = await aiohttp_server(core.app())
+    monkeypatch.setattr(service, "TICK", 0.01)
+    noon = datetime.fromisoformat("2026-01-15T12:00:00+01:00")
+
+    # Nothing starts, so the connection stays open: give the queue a few
+    # steps and then stop it.
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(
+            service.run(options(server, tmp_path), clock=lambda: noon), 0.5
+        )
+
+    assert [c for c in core.received if c["type"] == "call_service"] == []
+
+
+async def test_options_that_cannot_be_read_stay_as_they_were(
+    home: FakeHome,
+    aiohttp_server: Server,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    light = home.zigbee("Hall Light")
+    core = FakeCore(home)
+    server = await aiohttp_server(core.app())
+    monkeypatch.setattr(service, "TICK", 0.01)
+    monkeypatch.setattr(service.asyncio, "sleep", stop)
+
+    with pytest.raises(Stop):
+        await service.run(options(server, tmp_path))
+
+    installs = [c for c in core.received if c["type"] == "call_service"]
+    assert [c["target"]["entity_id"] for c in installs] == [light]
