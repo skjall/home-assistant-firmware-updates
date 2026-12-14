@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.2.0...v0.2.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* follow saved options without a restart and keep a renamed device's place ([779b95f](https://github.com/skjall/home-assistant-firmware-updates/commit/779b95ffbd6c4cfc6099eff6d6bdb33711999994))
+
 ## [0.2.0](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.1.0...v0.2.0) (2026-11-30)
 
 
