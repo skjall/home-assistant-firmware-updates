@@ -68,8 +68,8 @@ A few rules keep issues and pull requests tidy, most of them automated:
 - **A possible duplicate** gets a comment linking the issues that look alike.
 - **An unclear report** is answered in the issue, with `status: needs info`,
   rather than guessed at.
-- **Reviews:** Claude reviews every pull request from a person; one from an
-  outside contributor also asks the maintainer.
+- **Reviews:** a pull request from an outside contributor asks the maintainer
+  for a review.
 - **The `semver:` label** follows from the pull request title.
 - **Branches** are deleted on merge; a weekly job removes those already in
   `main` and lists old unmerged ones without touching them.
