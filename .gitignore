@@ -16,3 +16,6 @@ __pycache__/
 node_modules/
 firmware_updates/app/firmware_updates/web/static/
 .claude/settings.local.json
+
+# Guidance for the assistant stays local.
+CLAUDE.md

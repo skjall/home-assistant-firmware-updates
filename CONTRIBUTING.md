@@ -19,8 +19,10 @@ python3 scripts/_ha_standards/run.py --help          # every gate
 python3 scripts/_ha_standards/run.py tests -k queue  # one slice
 ```
 
-Test fixtures are invented. Never copy data from a real installation into a
-test - see "No data from a real installation" in [CLAUDE.md](CLAUDE.md).
+Test fixtures are invented. Nothing from a real installation goes into the
+repository: no device, person or room names, addresses, IDs or timestamps of a
+real incident, not in code, docs, tests or commit messages. Invent them:
+`Living Room Plug`, `fd00:db8::/64`.
 
 ## Frontend
 
