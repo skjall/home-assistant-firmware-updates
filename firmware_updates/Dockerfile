@@ -6,6 +6,8 @@ WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
+# The sidebar panel carries the words it shows when it cannot reach the page.
+COPY translations/ ../translations/
 RUN npm run build
 
 # One image for every architecture config.yaml lists: since Supervisor 2026.04
