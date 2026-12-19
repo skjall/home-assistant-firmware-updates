@@ -1,8 +1,8 @@
 # Abstract: Firmware Updates add-on
 
-This is the brief to start from. Nothing is built yet: the repository holds
-only the scaffolding inherited from the maintainer's other add-on repositories
-(tooling, CI, release flow, conventions). Read it, then [CLAUDE.md](../CLAUDE.md).
+The brief the add-on was built from: the problem and the decisions behind it.
+What the add-on does today is described in
+[firmware_updates/DOCS.md](../firmware_updates/DOCS.md).
 
 ## The problem
 
@@ -45,8 +45,8 @@ An add-on that keeps Zigbee and Matter device firmware up to date on its own:
 4. **Handle Matter's quirks:** when an update is reported as not ready, refresh
    the device (interview) and try again instead of failing.
 5. **Show what happens** in an ingress page: what is pending, what is running
-   with progress, what was done, and what failed, in everyday words (see
-   "Words for users" in CLAUDE.md). Technical detail goes behind "Details".
+   with progress, what was done, and what failed, in everyday words.
+   Technical detail goes behind "Details".
 6. **Let the user steer:** start or pause the queue, update one device now, and
    exclude a device.
 
