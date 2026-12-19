@@ -113,3 +113,13 @@ def test_a_home_assistant_address_without_a_token_is_refused(tmp_path: Path) -> 
         )
     with pytest.raises(SystemExit, match="HA_URL is missing"):
         load_options(tmp_path / "missing.json", env={"HA_TOKEN": "long-lived"})
+
+
+def test_the_mqtt_broker_is_read_and_checked(tmp_path: Path) -> None:
+    options = load_options(
+        tmp_path / "missing.json", env={"MQTT_URL": "mqtt://192.0.2.10:1883"}
+    )
+    assert options.mqtt_url == "mqtt://192.0.2.10:1883"
+
+    with pytest.raises(SystemExit, match="MQTT_URL"):
+        load_options(tmp_path / "missing.json", env={"MQTT_URL": "192.0.2.10"})

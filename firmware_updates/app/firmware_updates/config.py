@@ -16,6 +16,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from .mqtt import check_url
+
 OPTIONS_FILE = Path("/data/options.json")
 DATA_DIR = Path("/data")
 
@@ -63,6 +65,9 @@ class Options:
     #: and a long-lived access token of a user who may read the registries.
     homeassistant_url: str | None = None
     homeassistant_token: str | None = None
+    #: The MQTT broker Zigbee2MQTT publishes to, for a Home Assistant that does
+    #: not let the add-on's user subscribe to MQTT (only administrators may).
+    mqtt_url: str | None = None
     #: Where Home Assistant serves the panel file from, so the page appears in
     #: its sidebar without ingress; None leaves the file unwritten.
     panel_dir: Path | None = None
@@ -133,6 +138,12 @@ def load_options(
         missing = "HA_TOKEN" if token is None else "HA_URL"
         raise SystemExit(f"{missing} is missing: HA_URL and HA_TOKEN go together")
     panel = environ.get("FIRMWARE_UPDATES_PANEL") or None
+    broker = environ.get("MQTT_URL") or None
+    if broker is not None:
+        try:
+            check_url(broker)
+        except ValueError as err:
+            raise SystemExit(str(err)) from err
     defaults = Options()
     return with_settings(
         Options(
@@ -141,6 +152,7 @@ def load_options(
             supervisor_token=environ.get("SUPERVISOR_TOKEN"),
             homeassistant_url=url,
             homeassistant_token=token,
+            mqtt_url=broker,
             panel_dir=Path(panel) if panel else None,
             data_dir=Path(environ.get("FIRMWARE_UPDATES_DATA", str(DATA_DIR))),
             options_file=path,

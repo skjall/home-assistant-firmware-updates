@@ -34,7 +34,8 @@ services:
     restart: unless-stopped
     environment:
       HA_URL: http://127.0.0.1:8123
-      HA_TOKEN: <long-lived access token of an administrator>
+      HA_TOKEN: <long-lived access token>
+      MQTT_URL: mqtt://127.0.0.1:1883
       FIRMWARE_UPDATES_PANEL: /panel
     volumes:
       - ./firmware-updates:/data
@@ -44,6 +45,7 @@ services:
 | Variable | What it does |
 | --- | --- |
 | `HA_URL`, `HA_TOKEN` | Home Assistant's address and a long-lived access token (Profile → Security). Set together. |
+| `MQTT_URL` | The broker Zigbee2MQTT publishes to, `mqtt://[user:password@]host[:port]`. Home Assistant lets only administrators subscribe to MQTT; with this the add-on listens to the broker itself. Without it, and without an administrator's token, it learns how an update ended only from the device's state, later. |
 | `FIRMWARE_UPDATES_PANEL` | Where the container writes `panel.js`, the sidebar entry: a folder Home Assistant serves under `/local/`. |
 | `FIRMWARE_UPDATES_PORT` | The page's port, `8099` unless set. |
 

@@ -181,6 +181,32 @@ async def test_without_a_supervisor_the_panel_is_written_with_the_port(
     assert (www / "panel.js").read_text() == 'const PORT = "0";'
 
 
+async def test_with_a_broker_zigbee2mqtt_is_heard_there_not_through_home_assistant(
+    home: FakeHome,
+    aiohttp_server: Server,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home.zigbee("Hall Light")
+    core = FakeCore(home)
+    server = await aiohttp_server(core.app())
+    monkeypatch.setattr(service.asyncio, "sleep", stop)
+    (tmp_path / "options.json").write_text(json.dumps({"schedule": "always"}))
+    heard: list[str] = []
+
+    async def listen(url: str, *_args: object) -> None:
+        heard.append(url)
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(service.mqtt, "listen", listen)
+
+    with pytest.raises(Stop):
+        await service.run(standalone(server, tmp_path, mqtt_url="mqtt://192.0.2.10"))
+
+    assert heard == ["mqtt://192.0.2.10"]
+    assert [c for c in core.received if c["type"] == "mqtt/subscribe"] == []
+
+
 def test_local_now_carries_a_time_zone() -> None:
     assert service.local_now().tzinfo is not None
 

@@ -12,6 +12,7 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
+from . import mqtt
 from .config import Options, read_settings, with_settings
 from .engine import Engine
 from .homeassistant import ConnectionLost, HomeAssistantApi, Refused, connect
@@ -37,11 +38,13 @@ async def follow(
     api: HomeAssistantApi,
     engine: Engine,
     settings: Callable[[], Awaitable[Options]] | None = None,
+    mqtt_url: str | None = None,
 ) -> None:
     """Run the queue on one connection until it closes.
 
     settings returns the options as the user set them now; the queue decides
-    by them from its next step on.
+    by them from its next step on. With mqtt_url Zigbee2MQTT is heard from the
+    broker itself instead of through Home Assistant.
     """
     reload = asyncio.Event()
 
@@ -54,18 +57,22 @@ async def follow(
     for registry in ("entity_registry_updated", "device_registry_updated"):
         await api.subscribe(registry, registry_changed)
     bridges = Zigbee2Mqtt(engine)
-    try:
-        for topic in TOPICS:
-            await api.subscribe_mqtt(topic, bridges.handle)
-    except Refused as err:
-        # Without MQTT there is no Zigbee2MQTT; the states still tell
-        # everything, only later.
-        _LOGGER.info("Not listening to Zigbee2MQTT: %s", err)
+    if mqtt_url is None:
+        try:
+            for topic in TOPICS:
+                await api.subscribe_mqtt(topic, bridges.handle)
+        except Refused as err:
+            # Without MQTT there is no Zigbee2MQTT; the states still tell
+            # everything, only later.
+            _LOGGER.info("Not listening to Zigbee2MQTT: %s", err)
 
     engine.attach(api)
     reload.set()
     loop = asyncio.get_running_loop()
     next_read = loop.time()
+    broker: asyncio.Task[None] | None = None
+    if mqtt_url is not None:
+        broker = asyncio.create_task(mqtt.listen(mqtt_url, TOPICS, bridges.handle))
     try:
         while not api.closed.is_set():
             if reload.is_set():
@@ -85,6 +92,10 @@ async def follow(
     finally:
         # The states stop arriving, so what the page shows would go stale.
         engine.connected = False
+        if broker is not None:
+            broker.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await broker
 
 
 async def current_options(session: aiohttp.ClientSession, options: Options) -> Options:
@@ -146,6 +157,7 @@ async def run(options: Options, clock: Callable[[], datetime] = local_now) -> No
                             api,
                             engine,
                             lambda: current_options(session, engine.options),
+                            options.mqtt_url,
                         )
                 except (aiohttp.ClientError, ConnectionLost, Refused, OSError) as err:
                     _LOGGER.warning("Home Assistant is not reachable: %s", err)
