@@ -3,6 +3,7 @@
 // it says.
 
 import {
+  mdiAccountLockOutline,
   mdiCheckDecagramOutline,
   mdiCloudOffOutline,
   mdiProgressDownload,
@@ -10,7 +11,8 @@ import {
 } from "@mdi/js";
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
-import { api, type Queue } from "../api";
+import { api, SignedOut, type Queue } from "../api";
+import { onHandOver } from "../host";
 import { t } from "../i18n";
 import { groupHead, groupRows, historyRow, runningRow } from "../rows";
 import { base, tokens, tones, type Tone } from "../theme";
@@ -28,12 +30,15 @@ const POLL_MS = 5_000;
 export class FuApp extends LitElement {
   static override properties = {
     queue: { state: true },
-    offline: { state: true },
+    connection: { state: true },
   };
 
   queue?: Queue;
-  /** The add-on did not answer the last question. */
-  offline = false;
+  /**
+   * How the last question went: answered; not answered by the add-on; or
+   * answered, but the viewer is not signed in to Home Assistant.
+   */
+  connection: "online" | "offline" | "signedOut" = "online";
   private poll?: number;
 
   static override styles = [
@@ -115,6 +120,8 @@ export class FuApp extends LitElement {
       if (document.visibilityState === "visible") void this.load();
     }, POLL_MS);
     document.addEventListener("visibilitychange", this.onVisible);
+    // A new token from Home Assistant may open what the old one could not.
+    onHandOver(() => void this.load());
   }
 
   override disconnectedCallback(): void {
@@ -131,9 +138,9 @@ export class FuApp extends LitElement {
   private async load(): Promise<void> {
     try {
       this.queue = await api.queue();
-      this.offline = false;
-    } catch {
-      this.offline = true;
+      this.connection = "online";
+    } catch (err) {
+      this.connection = err instanceof SignedOut ? "signedOut" : "offline";
     }
   }
 
@@ -145,15 +152,24 @@ export class FuApp extends LitElement {
     return ["done", mdiCheckDecagramOutline];
   }
 
-  /** Shown while the add-on does not answer; the page keeps asking. */
-  private offlineChip(): TemplateResult | typeof nothing {
-    return this.offline
-      ? html`<fu-chip .symbol=${mdiCloudOffOutline} .label=${t("hero.offline")}></fu-chip>`
-      : nothing;
+  /** Shown while the add-on does not answer or lets nobody in; the page keeps asking. */
+  private stateChip(): TemplateResult | typeof nothing {
+    switch (this.connection) {
+      case "signedOut":
+        return html`<fu-chip
+          .symbol=${mdiAccountLockOutline}
+          .label=${t("hero.signed_out")}
+        ></fu-chip>`;
+      case "offline":
+        return html`<fu-chip .symbol=${mdiCloudOffOutline} .label=${t("hero.offline")}></fu-chip>`;
+      case "online":
+        return nothing;
+    }
   }
 
   private hero(queue: Queue): TemplateResult {
     const [tone, symbol] = this.verdict(queue);
+    const chip = this.stateChip();
     return html`<section class="card hero" tone=${tone}>
       <fu-badge size="large" .symbol=${symbol} .tone=${tone}></fu-badge>
       <div>
@@ -162,14 +178,14 @@ export class FuApp extends LitElement {
             (part, index) => html`${index ? " · " : ""}<span class="part">${part}</span>`,
           )}
         </h2>
-        ${this.offline ? html`<div class="chips">${this.offlineChip()}</div>` : nothing}
+        ${chip === nothing ? nothing : html`<div class="chips">${chip}</div>`}
       </div>
     </section>`;
   }
 
   override render(): TemplateResult {
     const queue = this.queue;
-    if (!queue) return html`<div class="page">${this.offlineChip()}</div>`;
+    if (!queue) return html`<div class="page">${this.stateChip()}</div>`;
     return html`<div class="page">
       ${this.hero(queue)}
       <div class="columns">

@@ -17,13 +17,18 @@ async function fetchDict(code: string): Promise<Dict> {
   return (await response.json()) as Dict;
 }
 
-/** Load the best available language among the preferred ones. */
-export async function loadLanguage(preferred: string[]): Promise<void> {
-  const available: string[] = await (await fetch("api/languages")).json();
+/** The best available language among the preferred ones; English without one. */
+export function pick(preferred: string[], available: string[]): string {
   const wanted = preferred
     .flatMap((code) => [code.toLowerCase(), code.toLowerCase().split("-")[0]])
     .find((code) => available.includes(code));
-  language = wanted ?? "en";
+  return wanted ?? "en";
+}
+
+/** Load the best available language among the preferred ones. */
+export async function loadLanguage(preferred: string[]): Promise<void> {
+  const available: string[] = await (await fetch("api/languages")).json();
+  language = pick(preferred, available);
   english = await fetchDict("en");
   words = language === "en" ? english : await fetchDict(language);
   document.documentElement.lang = language;

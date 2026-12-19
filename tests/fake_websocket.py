@@ -21,10 +21,16 @@ class FakeCore:
         self.mqtt = True
         #: The settings the Supervisor reports as saved; None answers 404.
         self.settings: dict[str, Any] | None = None
+        #: The tokens Home Assistant accepts, and whether each is an administrator's.
+        self.users: dict[str, bool] = {TOKEN: True}
+        #: How many connections were opened.
+        self.connections = 0
 
     def app(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/core/websocket", self.handle)
+        # Home Assistant's own websocket, for the add-on run without a Supervisor.
+        app.router.add_get("/api/websocket", self.handle)
         app.router.add_get("/addons/self/options/config", self.options)
         return app
 
@@ -38,9 +44,11 @@ class FakeCore:
     async def handle(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
+        self.connections += 1
         await ws.send_json({"type": "auth_required"})
         auth = await ws.receive_json()
-        if auth.get("access_token") != TOKEN:
+        token = auth.get("access_token")
+        if token not in self.users:
             await ws.send_json({"type": "auth_invalid", "message": "Invalid access"})
             await ws.close()
             return ws
@@ -53,15 +61,19 @@ class FakeCore:
                 break
             command = message.json()
             self.received.append(command)
-            if not await self.answer(ws, command):
+            if not await self.answer(ws, command, self.users[token]):
                 await ws.close()
         return ws
 
-    async def answer(self, ws: web.WebSocketResponse, command: dict[str, Any]) -> bool:
+    async def answer(
+        self, ws: web.WebSocketResponse, command: dict[str, Any], admin: bool = True
+    ) -> bool:
         """Reply to one command; False closes the connection."""
         kind = command["type"]
         result: Any = None
-        if kind == "config/entity_registry/list":
+        if kind == "auth/current_user":
+            result = {"id": "invented-user", "name": "Invented User", "is_admin": admin}
+        elif kind == "config/entity_registry/list":
             result = self.home.entities
         elif kind == "config/device_registry/list":
             result = self.home.devices

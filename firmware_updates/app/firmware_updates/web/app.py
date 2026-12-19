@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import logging
 from collections.abc import Awaitable, Callable
 from datetime import time, timedelta
 from pathlib import Path
@@ -25,9 +26,15 @@ from ..config import Options, Protocol
 from ..engine import Engine
 from ..inventory import Target
 from ..store import Event, Record, iso
+from .login import Login, Unreachable
+
+_LOGGER = logging.getLogger(__name__)
 
 #: The Supervisor's ingress proxy connects from this network.
 INGRESS_NETWORK = ipaddress.ip_network("172.30.32.0/23")
+
+#: Said to a browser that opened the page past Home Assistant.
+OPEN_FROM_HOME_ASSISTANT = "Open Firmware Updates from Home Assistant."
 
 STATIC = Path(__file__).parent / "static"
 TRANSLATIONS = Path(__file__).resolve().parents[3] / "translations" / "ui"
@@ -37,6 +44,7 @@ HISTORY_SHOWN = 100
 
 ENGINE: web.AppKey[Engine] = web.AppKey("engine", Engine)
 TRUST_ALL: web.AppKey[bool] = web.AppKey("trust_all", bool)
+LOGIN: web.AppKey[Login] = web.AppKey("login")
 TRANSLATION_DIR: web.AppKey[Path] = web.AppKey("translations", Path)
 BUILD: web.AppKey[str | None] = web.AppKey("build")
 
@@ -52,7 +60,41 @@ async def ingress_only(request: web.Request, handler: Handler) -> web.StreamResp
         except ValueError:
             allowed = False
         if not allowed:
-            raise web.HTTPForbidden(text="Open Firmware Updates from Home Assistant.")
+            raise web.HTTPForbidden(text=OPEN_FROM_HOME_ASSISTANT)
+    return await handler(request)
+
+
+#: What the page may load before the viewer is known: itself and its words.
+#: Everything else, the queue with the names of the devices in the home first,
+#: needs a sign-in; a route added later is closed until it is named here.
+PUBLIC = frozenset({"/", "/static", "/api/languages", "/api/i18n/{language}"})
+
+
+def _public(request: web.Request) -> bool:
+    resource = request.match_info.route.resource
+    # No resource: nothing matched, and the handler answers 404 for it.
+    return resource is None or resource.canonical in PUBLIC
+
+
+@web.middleware
+async def signed_in(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """Answer an administrator of Home Assistant; the page sends their token."""
+    if request.app[TRUST_ALL] or _public(request):
+        return await handler(request)
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise web.HTTPUnauthorized(
+            text=OPEN_FROM_HOME_ASSISTANT, headers={"WWW-Authenticate": "Bearer"}
+        )
+    try:
+        allowed = await request.app[LOGIN].admin(token)
+    except Unreachable as err:
+        _LOGGER.warning("Could not ask Home Assistant who is signed in: %s", err)
+        raise web.HTTPServiceUnavailable(
+            text="Home Assistant is not reachable."
+        ) from err
+    if not allowed:
+        raise web.HTTPForbidden(text=OPEN_FROM_HOME_ASSISTANT)
     return await handler(request)
 
 
@@ -300,12 +342,21 @@ def create_app(
     engine: Engine,
     *,
     trust_all: bool = False,
+    login: Login | None = None,
     translations: Path = TRANSLATIONS,
 ) -> web.Application:
-    """Build the web application; ``trust_all`` lifts the ingress check."""
-    app = web.Application(middlewares=[ingress_only, revalidate])
+    """Build the web application.
+
+    Behind ingress only the Supervisor's proxy is answered. ``login`` replaces
+    that with Home Assistant's own sign-in, for the add-on run without a
+    Supervisor; ``trust_all`` lifts either check.
+    """
+    guard = ingress_only if login is None else signed_in
+    app = web.Application(middlewares=[guard, revalidate])
     app[ENGINE] = engine
     app[TRUST_ALL] = trust_all
+    if login is not None:
+        app[LOGIN] = login
     app[TRANSLATION_DIR] = translations
     app[BUILD] = page_version(STATIC)
     app.router.add_get("/", index)

@@ -12,6 +12,10 @@
           "type": "yaml",
           "path": "firmware_updates/config.yaml",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
         }
       ]
     }

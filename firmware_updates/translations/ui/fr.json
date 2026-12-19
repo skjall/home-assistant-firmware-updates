@@ -6,7 +6,9 @@
     "up_to_date": "Tout est à jour",
     "window": "Plage {start}–{end}",
     "always": "Plage : toujours",
-    "offline": "Pas de connexion avec le module"
+    "offline": "Pas de connexion avec le module",
+    "signed_out": "Ouvrir dans Home Assistant",
+    "plain_http": "Ouvrez Home Assistant en http"
   },
   "section": {
     "running": "En cours",

@@ -6,7 +6,9 @@
     "up_to_date": "Alles aktuell",
     "window": "Zeitfenster {start}–{end}",
     "always": "Zeitfenster: immer",
-    "offline": "Keine Verbindung zum Add-on"
+    "offline": "Keine Verbindung zum Add-on",
+    "signed_out": "In Home Assistant öffnen",
+    "plain_http": "Home Assistant über http öffnen"
   },
   "section": {
     "running": "Aktiv",

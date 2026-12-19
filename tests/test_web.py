@@ -21,6 +21,7 @@ from firmware_updates.inventory import Target
 from firmware_updates.store import Event, Outcome
 from firmware_updates.web import app as web_app
 from firmware_updates.web import create_app
+from firmware_updates.web.login import Unreachable
 
 from .conftest import NOON, FakeHome, Queue
 
@@ -257,6 +258,85 @@ async def test_trust_all_lets_anyone_ask(
     app = build(queue, translations, remote="192.0.2.10", trust_all=True)
     response = await (await aiohttp_client(app)).get("/api/queue")
     assert response.status == 200
+
+
+class FakeLogin:
+    """Home Assistant's answer about a token, without Home Assistant."""
+
+    def __init__(self, admins: set[str], *, reachable: bool = True) -> None:
+        self.admins = admins
+        self.reachable = reachable
+        self.asked: list[str] = []
+
+    async def admin(self, token: str) -> bool:
+        self.asked.append(token)
+        if not self.reachable:
+            raise Unreachable("connection refused")
+        return token in self.admins
+
+
+def without_supervisor(
+    queue: Queue, translations: Path, login: FakeLogin
+) -> web.Application:
+    """The app as a container without a Supervisor serves it: to any address."""
+    app = create_app(queue.engine, login=login, translations=translations)
+
+    @web.middleware
+    async def from_lan(
+        request: web.Request,
+        handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
+    ) -> web.StreamResponse:
+        return await handler(request.clone(remote="192.0.2.10"))
+
+    app.middlewares.insert(0, from_lan)
+    return app
+
+
+async def test_without_a_supervisor_the_queue_needs_an_administrator(
+    queue: Queue, translations: Path, aiohttp_client: AiohttpClient
+) -> None:
+    login = FakeLogin({"admin-token"})
+    client = await aiohttp_client(without_supervisor(queue, translations, login))
+
+    unsigned = await client.get("/api/queue")
+    assert unsigned.status == 401
+    assert unsigned.headers["WWW-Authenticate"] == "Bearer"
+
+    viewer = await client.get("/api/queue", headers={"Authorization": "Bearer viewer"})
+    assert viewer.status == 403
+
+    admin = await client.get(
+        "/api/queue", headers={"Authorization": "Bearer admin-token"}
+    )
+    assert admin.status == 200
+    assert login.asked == ["viewer", "admin-token"]
+
+
+async def test_without_a_supervisor_the_page_and_its_words_are_open(
+    queue: Queue,
+    translations: Path,
+    static: Path,
+    aiohttp_client: AiohttpClient,
+) -> None:
+    login = FakeLogin(set())
+    client = await aiohttp_client(without_supervisor(queue, translations, login))
+
+    for path in ("/", "/static/app.js", "/api/languages", "/api/i18n/de"):
+        assert (await client.get(path)).status == 200, path
+    assert (await client.get("/api/nothing-here")).status == 404
+    assert login.asked == []
+
+
+async def test_without_home_assistant_nobody_is_let_in(
+    queue: Queue, translations: Path, aiohttp_client: AiohttpClient
+) -> None:
+    login = FakeLogin({"admin-token"}, reachable=False)
+    client = await aiohttp_client(without_supervisor(queue, translations, login))
+
+    response = await client.get(
+        "/api/queue", headers={"Authorization": "Bearer admin-token"}
+    )
+    assert response.status == 503
 
 
 async def test_the_page_and_its_words(

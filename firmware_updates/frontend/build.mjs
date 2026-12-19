@@ -4,14 +4,16 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const out = "../app/firmware_updates/web/static";
+// The page, and the panel Home Assistant loads to show it in the sidebar when
+// the add-on runs without a Supervisor.
 const options = {
-  entryPoints: ["src/main.ts"],
+  entryPoints: { app: "src/main.ts", panel: "src/panel.ts" },
   bundle: true,
   format: "esm",
   target: "es2022",
   minify: !process.argv.includes("--watch"),
   sourcemap: process.argv.includes("--watch") ? "inline" : false,
-  outfile: `${out}/app.js`,
+  outdir: out,
   legalComments: "none",
 };
 

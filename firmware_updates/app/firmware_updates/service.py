@@ -12,11 +12,12 @@ from typing import Any
 import aiohttp
 from aiohttp import web
 
-from .config import Options, with_settings
+from . import mqtt
+from .config import Options, read_settings, with_settings
 from .engine import Engine
 from .homeassistant import ConnectionLost, HomeAssistantApi, Refused, connect
 from .store import Store
-from .web import create_app
+from .web import HomeAssistantLogin, create_app, write_panel
 from .zigbee2mqtt import TOPICS, Zigbee2Mqtt
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,11 +38,13 @@ async def follow(
     api: HomeAssistantApi,
     engine: Engine,
     settings: Callable[[], Awaitable[Options]] | None = None,
+    mqtt_url: str | None = None,
 ) -> None:
     """Run the queue on one connection until it closes.
 
     settings returns the options as the user set them now; the queue decides
-    by them from its next step on.
+    by them from its next step on. With mqtt_url Zigbee2MQTT is heard from the
+    broker itself instead of through Home Assistant.
     """
     reload = asyncio.Event()
 
@@ -54,18 +57,22 @@ async def follow(
     for registry in ("entity_registry_updated", "device_registry_updated"):
         await api.subscribe(registry, registry_changed)
     bridges = Zigbee2Mqtt(engine)
-    try:
-        for topic in TOPICS:
-            await api.subscribe_mqtt(topic, bridges.handle)
-    except Refused as err:
-        # Without MQTT there is no Zigbee2MQTT; the states still tell
-        # everything, only later.
-        _LOGGER.info("Not listening to Zigbee2MQTT: %s", err)
+    if mqtt_url is None:
+        try:
+            for topic in TOPICS:
+                await api.subscribe_mqtt(topic, bridges.handle)
+        except Refused as err:
+            # Without MQTT there is no Zigbee2MQTT; the states still tell
+            # everything, only later.
+            _LOGGER.info("Not listening to Zigbee2MQTT: %s", err)
 
     engine.attach(api)
     reload.set()
     loop = asyncio.get_running_loop()
     next_read = loop.time()
+    broker: asyncio.Task[None] | None = None
+    if mqtt_url is not None:
+        broker = asyncio.create_task(mqtt.listen(mqtt_url, TOPICS, bridges.handle))
     try:
         while not api.closed.is_set():
             if reload.is_set():
@@ -85,6 +92,10 @@ async def follow(
     finally:
         # The states stop arriving, so what the page shows would go stale.
         engine.connected = False
+        if broker is not None:
+            broker.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await broker
 
 
 async def current_options(session: aiohttp.ClientSession, options: Options) -> Options:
@@ -93,7 +104,17 @@ async def current_options(session: aiohttp.ClientSession, options: Options) -> O
     The Supervisor writes the options file only when the add-on starts, so a
     window saved on the configuration page would otherwise wait for the next
     restart, and the queue would go on updating by the old one meanwhile.
+    Without a Supervisor the user edits the options file itself, so it is read
+    again instead.
     """
+    if options.standalone:
+        try:
+            return with_settings(options, read_settings(options.options_file))
+        except (OSError, ValueError) as err:
+            _LOGGER.warning(
+                "Could not read %s, keeping the options: %s", options.options_file, err
+            )
+            return options
     url = f"{options.supervisor_url}/addons/self/options/config"
     headers = {"Authorization": f"Bearer {options.supervisor_token}"}
     try:
@@ -108,11 +129,20 @@ async def current_options(session: aiohttp.ClientSession, options: Options) -> O
 
 async def run(options: Options, clock: Callable[[], datetime] = local_now) -> None:
     """Serve the queue for as long as the add-on runs."""
-    if not options.supervisor_token:
-        raise SystemExit("SUPERVISOR_TOKEN is missing: not running as an add-on")
+    token = options.token
+    if not token:
+        raise SystemExit(
+            "SUPERVISOR_TOKEN is missing: not running as an add-on, and HA_URL"
+            " with HA_TOKEN is not set for running without one"
+        )
     engine = Engine(options, Store.load(options.data_dir), clock)
+    login = None
+    if options.standalone:
+        login = HomeAssistantLogin(options.core_websocket_url)
+        if options.panel_dir is not None:
+            write_panel(options.panel_dir, options.port)
     # The page runs in the same process, so it shows the queue's own state.
-    runner = web.AppRunner(create_app(engine))
+    runner = web.AppRunner(create_app(engine, login=login))
     await runner.setup()
     await web.TCPSite(runner, host="0.0.0.0", port=options.port).start()
     try:
@@ -120,13 +150,14 @@ async def run(options: Options, clock: Callable[[], datetime] = local_now) -> No
             while True:
                 try:
                     async with connect(
-                        session, options.core_websocket_url, options.supervisor_token
+                        session, options.core_websocket_url, token
                     ) as api:
                         _LOGGER.info("Connected to Home Assistant")
                         await follow(
                             api,
                             engine,
                             lambda: current_options(session, engine.options),
+                            options.mqtt_url,
                         )
                 except (aiohttp.ClientError, ConnectionLost, Refused, OSError) as err:
                     _LOGGER.warning("Home Assistant is not reachable: %s", err)
