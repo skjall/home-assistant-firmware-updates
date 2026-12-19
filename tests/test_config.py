@@ -121,5 +121,6 @@ def test_the_mqtt_broker_is_read_and_checked(tmp_path: Path) -> None:
     )
     assert options.mqtt_url == "mqtt://192.0.2.10:1883"
 
-    with pytest.raises(SystemExit, match="MQTT_URL"):
-        load_options(tmp_path / "missing.json", env={"MQTT_URL": "192.0.2.10"})
+    for wrong in ("http://192.0.2.10", "mqtt://", "192.0.2.10:1883"):
+        with pytest.raises(SystemExit, match="MQTT_URL"):
+            load_options(tmp_path / "missing.json", env={"MQTT_URL": wrong})

@@ -25,13 +25,6 @@ RECONNECT = 10.0
 PORT = 1883
 
 
-def check_url(url: str) -> None:
-    """Refuse an address that is not mqtt://[user:password@]host[:port]."""
-    address = urlparse(url)
-    if address.scheme != "mqtt" or not address.hostname:
-        raise ValueError(f"MQTT_URL {url!r} is not mqtt://host[:port]")
-
-
 def _text(payload: Any) -> str:
     if payload is None:
         return ""
@@ -43,8 +36,10 @@ def _text(payload: Any) -> str:
 async def listen(
     url: str, topics: Iterable[str], handle: Callable[[dict[str, Any]], None]
 ) -> None:
-    """Hand every message on topics to handle, as Home Assistant would."""
-    check_url(url)
+    """Hand every message on topics to handle, as Home Assistant would.
+
+    url is mqtt://[user:password@]host[:port], as the options checked it.
+    """
     address = urlparse(url)
     wanted = tuple(topics)
     while True:

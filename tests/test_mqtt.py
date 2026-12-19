@@ -108,10 +108,3 @@ async def test_an_unreachable_broker_is_tried_again(
         await mqtt.listen("mqtt://192.0.2.10", ("+/bridge/state",), lambda _m: None)
 
     assert broker.opened == [("192.0.2.10", mqtt.PORT, None, None)]
-
-
-def test_only_an_mqtt_address_is_taken() -> None:
-    mqtt.check_url("mqtt://192.0.2.10:1883")
-    for url in ("http://192.0.2.10", "mqtt://", "192.0.2.10:1883"):
-        with pytest.raises(ValueError, match="MQTT_URL"):
-            mqtt.check_url(url)

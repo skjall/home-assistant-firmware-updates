@@ -15,8 +15,7 @@ from datetime import time
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-
-from .mqtt import check_url
+from urllib.parse import urlparse
 
 OPTIONS_FILE = Path("/data/options.json")
 DATA_DIR = Path("/data")
@@ -87,8 +86,8 @@ class Options:
     @property
     def core_websocket_url(self) -> str:
         """Home Assistant's websocket: its own, or through the Supervisor proxy."""
-        if self.homeassistant_url is not None:
-            base = self.homeassistant_url.rstrip("/").replace("http", "ws", 1)
+        if self.standalone:
+            base = str(self.homeassistant_url).rstrip("/").replace("http", "ws", 1)
             return f"{base}/api/websocket"
         base = self.supervisor_url.replace("http", "ws", 1)
         return f"{base}/core/websocket"
@@ -140,10 +139,9 @@ def load_options(
     panel = environ.get("FIRMWARE_UPDATES_PANEL") or None
     broker = environ.get("MQTT_URL") or None
     if broker is not None:
-        try:
-            check_url(broker)
-        except ValueError as err:
-            raise SystemExit(str(err)) from err
+        address = urlparse(broker)
+        if address.scheme != "mqtt" or not address.hostname:
+            raise SystemExit(f"MQTT_URL {broker!r} is not mqtt://host[:port]")
     defaults = Options()
     return with_settings(
         Options(

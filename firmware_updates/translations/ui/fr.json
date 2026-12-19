@@ -7,7 +7,8 @@
     "window": "Plage {start}–{end}",
     "always": "Plage : toujours",
     "offline": "Pas de connexion avec le module",
-    "signed_out": "Ouvrir dans Home Assistant"
+    "signed_out": "Ouvrir dans Home Assistant",
+    "plain_http": "Ouvrez Home Assistant en http"
   },
   "section": {
     "running": "En cours",

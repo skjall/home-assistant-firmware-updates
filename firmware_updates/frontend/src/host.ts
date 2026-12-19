@@ -8,13 +8,7 @@
 // given: the viewer's access token, language and theme, and Home Assistant's
 // own address for links into it.
 
-import { HANDOFF, READY, type HandOver } from "./handoff";
-
-interface HassLike {
-  language?: string;
-  locale?: { language?: string };
-  themes?: { darkMode?: boolean };
-}
+import { HANDOFF, READY, type HandOver, type HassLike, languageOf } from "./handoff";
 
 /** How long the page waits for the panel before it goes on without it. */
 const WAIT_MS = 2_000;
@@ -49,10 +43,7 @@ window.addEventListener("message", (event: MessageEvent) => {
 export const host = {
   /** The viewer's access token; none behind ingress, which needs none. */
   token: (): string | undefined => handed.token,
-  language: (): string | undefined => {
-    const hass = sameOrigin();
-    return hass?.locale?.language ?? hass?.language ?? handed.language;
-  },
+  language: (): string | undefined => languageOf(sameOrigin()) ?? handed.language,
   dark: (): boolean | undefined => sameOrigin()?.themes?.darkMode ?? handed.dark,
   /** Home Assistant's address; empty behind ingress, where a path does. */
   origin: (): string => handed.origin ?? "",

@@ -44,7 +44,7 @@ HISTORY_SHOWN = 100
 
 ENGINE: web.AppKey[Engine] = web.AppKey("engine", Engine)
 TRUST_ALL: web.AppKey[bool] = web.AppKey("trust_all", bool)
-LOGIN: web.AppKey[Login | None] = web.AppKey("login")
+LOGIN: web.AppKey[Login] = web.AppKey("login")
 TRANSLATION_DIR: web.AppKey[Path] = web.AppKey("translations", Path)
 BUILD: web.AppKey[str | None] = web.AppKey("build")
 
@@ -79,8 +79,7 @@ def _public(request: web.Request) -> bool:
 @web.middleware
 async def signed_in(request: web.Request, handler: Handler) -> web.StreamResponse:
     """Answer an administrator of Home Assistant; the page sends their token."""
-    login = request.app[LOGIN]
-    if login is None or request.app[TRUST_ALL] or _public(request):
+    if request.app[TRUST_ALL] or _public(request):
         return await handler(request)
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not token:
@@ -88,7 +87,7 @@ async def signed_in(request: web.Request, handler: Handler) -> web.StreamRespons
             text=OPEN_FROM_HOME_ASSISTANT, headers={"WWW-Authenticate": "Bearer"}
         )
     try:
-        allowed = await login.admin(token)
+        allowed = await request.app[LOGIN].admin(token)
     except Unreachable as err:
         _LOGGER.warning("Could not ask Home Assistant who is signed in: %s", err)
         raise web.HTTPServiceUnavailable(
@@ -356,7 +355,8 @@ def create_app(
     app = web.Application(middlewares=[guard, revalidate])
     app[ENGINE] = engine
     app[TRUST_ALL] = trust_all
-    app[LOGIN] = login
+    if login is not None:
+        app[LOGIN] = login
     app[TRANSLATION_DIR] = translations
     app[BUILD] = page_version(STATIC)
     app.router.add_get("/", index)

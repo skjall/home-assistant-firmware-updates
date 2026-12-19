@@ -6,15 +6,27 @@
 // page what ingress would have given it (see host.ts). The add-on writes the
 // port in when it puts this file where Home Assistant serves it.
 
-import { HANDOFF, READY, type HandOver } from "./handoff";
+import { mdiLockOutline } from "@mdi/js";
+import { hero as de } from "../../translations/ui/de.json";
+import { hero as en } from "../../translations/ui/en.json";
+import { hero as es } from "../../translations/ui/es.json";
+import { hero as fr } from "../../translations/ui/fr.json";
+import { HANDOFF, READY, type HandOver, type HassLike, languageOf } from "./handoff";
+import { pick } from "./i18n";
 
 const PORT = "__FIRMWARE_UPDATES_PORT__";
 
-interface Hass {
+// The panel cannot ask the add-on for words when the browser refuses to reach
+// it, so it carries the one it needs then.
+const PLAIN_HTTP: Record<string, string> = {
+  de: de.plain_http,
+  en: en.plain_http,
+  es: es.plain_http,
+  fr: fr.plain_http,
+};
+
+interface Hass extends HassLike {
   auth: { data: { access_token: string } };
-  language?: string;
-  locale?: { language?: string };
-  themes?: { darkMode?: boolean };
 }
 
 class FirmwareUpdatesPanel extends HTMLElement {
@@ -40,11 +52,6 @@ class FirmwareUpdatesPanel extends HTMLElement {
   connectedCallback(): void {
     window.addEventListener("message", this.onMessage);
     if (this.frame) return;
-    if (location.protocol === "https:") {
-      console.error(
-        `Firmware Updates: ${this.page} is plain http, which a Home Assistant opened over https may not show.`,
-      );
-    }
     const style = document.createElement("style");
     style.textContent = `
       firmware-updates-panel { display: flex; flex-direction: column; height: 100%; }
@@ -54,6 +61,11 @@ class FirmwareUpdatesPanel extends HTMLElement {
         font-size: 20px; }
       firmware-updates-panel[narrow] .toolbar { display: flex; }
       firmware-updates-panel iframe { flex: 1; border: 0; width: 100%; display: block; }
+      firmware-updates-panel .state { align-self: flex-start; display: inline-flex;
+        align-items: center; gap: 6px; margin: 16px; padding: 4px 10px; border-radius: 999px;
+        font-size: 13px; font-weight: 600; color: var(--secondary-text-color);
+        background: var(--secondary-background-color); }
+      firmware-updates-panel .state svg { width: 16px; height: 16px; fill: currentColor; }
     `;
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
@@ -63,11 +75,28 @@ class FirmwareUpdatesPanel extends HTMLElement {
     const title = document.createElement("div");
     title.textContent = "Firmware Updates";
     toolbar.append(this.menu, title);
+    if (location.protocol === "https:") {
+      // A page opened over https may not frame plain http: the browser would
+      // show an empty frame and say why only in its console.
+      console.error(`Firmware Updates: ${this.page} is plain http; Home Assistant is on https.`);
+      this.replaceChildren(style, toolbar, this.plainHttp());
+      return;
+    }
     const frame = document.createElement("iframe");
     frame.src = this.page;
     frame.title = "Firmware Updates";
     this.frame = frame;
     this.replaceChildren(style, toolbar, frame);
+  }
+
+  private plainHttp(): HTMLElement {
+    const state = document.createElement("div");
+    state.className = "state";
+    const language = languageOf(this.current);
+    const text = PLAIN_HTTP[pick(language ? [language] : [...navigator.languages], Object.keys(PLAIN_HTTP))];
+    state.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${mdiLockOutline}"></path></svg>`;
+    state.append(text);
+    return state;
   }
 
   disconnectedCallback(): void {
@@ -88,7 +117,7 @@ class FirmwareUpdatesPanel extends HTMLElement {
     if (!target || !hass) return;
     const handOver: HandOver = {
       token: hass.auth.data.access_token,
-      language: hass.locale?.language ?? hass.language,
+      language: languageOf(hass),
       dark: hass.themes?.darkMode,
       origin: location.origin,
     };

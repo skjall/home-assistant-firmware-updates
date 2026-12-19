@@ -7,7 +7,8 @@
     "window": "Franja {start}–{end}",
     "always": "Franja: siempre",
     "offline": "Sin conexión con el complemento",
-    "signed_out": "Abrir en Home Assistant"
+    "signed_out": "Abrir en Home Assistant",
+    "plain_http": "Abre Home Assistant por http"
   },
   "section": {
     "running": "En curso",
