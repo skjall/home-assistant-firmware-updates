@@ -29,7 +29,7 @@ container of its own next to Home Assistant. Build it from a release tag:
 ```yaml
 services:
   firmware-updates:
-    build: https://github.com/skjall/home-assistant-firmware-updates.git#v0.2.1:firmware_updates # x-release-please-version
+    build: https://github.com/skjall/home-assistant-firmware-updates.git#v0.3.0:firmware_updates # x-release-please-version
     network_mode: host
     restart: unless-stopped
     environment:
