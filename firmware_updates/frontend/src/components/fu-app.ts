@@ -3,6 +3,7 @@
 // it says.
 
 import {
+  mdiAccountLockOutline,
   mdiCheckDecagramOutline,
   mdiCloudOffOutline,
   mdiProgressDownload,
@@ -10,7 +11,8 @@ import {
 } from "@mdi/js";
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
-import { api, type Queue } from "../api";
+import { api, SignedOut, type Queue } from "../api";
+import { onHandOver } from "../host";
 import { t } from "../i18n";
 import { groupHead, groupRows, historyRow, runningRow } from "../rows";
 import { base, tokens, tones, type Tone } from "../theme";
@@ -29,11 +31,14 @@ export class FuApp extends LitElement {
   static override properties = {
     queue: { state: true },
     offline: { state: true },
+    signedOut: { state: true },
   };
 
   queue?: Queue;
   /** The add-on did not answer the last question. */
   offline = false;
+  /** The add-on answered, but the viewer is not signed in to Home Assistant. */
+  signedOut = false;
   private poll?: number;
 
   static override styles = [
@@ -115,6 +120,8 @@ export class FuApp extends LitElement {
       if (document.visibilityState === "visible") void this.load();
     }, POLL_MS);
     document.addEventListener("visibilitychange", this.onVisible);
+    // A new token from Home Assistant may open what the old one could not.
+    onHandOver(() => void this.load());
   }
 
   override disconnectedCallback(): void {
@@ -132,8 +139,10 @@ export class FuApp extends LitElement {
     try {
       this.queue = await api.queue();
       this.offline = false;
-    } catch {
-      this.offline = true;
+      this.signedOut = false;
+    } catch (err) {
+      this.signedOut = err instanceof SignedOut;
+      this.offline = !this.signedOut;
     }
   }
 
@@ -145,8 +154,14 @@ export class FuApp extends LitElement {
     return ["done", mdiCheckDecagramOutline];
   }
 
-  /** Shown while the add-on does not answer; the page keeps asking. */
-  private offlineChip(): TemplateResult | typeof nothing {
+  /** Shown while the add-on does not answer or lets nobody in; the page keeps asking. */
+  private stateChip(): TemplateResult | typeof nothing {
+    if (this.signedOut) {
+      return html`<fu-chip
+        .symbol=${mdiAccountLockOutline}
+        .label=${t("hero.signed_out")}
+      ></fu-chip>`;
+    }
     return this.offline
       ? html`<fu-chip .symbol=${mdiCloudOffOutline} .label=${t("hero.offline")}></fu-chip>`
       : nothing;
@@ -162,14 +177,16 @@ export class FuApp extends LitElement {
             (part, index) => html`${index ? " · " : ""}<span class="part">${part}</span>`,
           )}
         </h2>
-        ${this.offline ? html`<div class="chips">${this.offlineChip()}</div>` : nothing}
+        ${this.offline || this.signedOut
+          ? html`<div class="chips">${this.stateChip()}</div>`
+          : nothing}
       </div>
     </section>`;
   }
 
   override render(): TemplateResult {
     const queue = this.queue;
-    if (!queue) return html`<div class="page">${this.offlineChip()}</div>`;
+    if (!queue) return html`<div class="page">${this.stateChip()}</div>`;
     return html`<div class="page">
       ${this.hero(queue)}
       <div class="columns">

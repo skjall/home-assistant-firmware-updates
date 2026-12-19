@@ -6,13 +6,15 @@ import json
 from datetime import time
 from pathlib import Path
 
+import pytest
+
 from firmware_updates.config import InUse, Options, Protocol, Schedule, load_options
 
 
 def test_defaults_without_an_options_file(tmp_path: Path) -> None:
     options = load_options(tmp_path / "missing.json", env={})
 
-    assert options == Options()
+    assert options == Options(options_file=tmp_path / "missing.json")
     assert options.concurrency == {Protocol.ZIGBEE: 1, Protocol.MATTER: 1}
     assert options.supervisor_token is None
 
@@ -73,4 +75,41 @@ def test_the_defaults_are_the_ones_the_supervisor_writes(tmp_path: Path) -> None
     path = tmp_path / "options.json"
     path.write_text(json.dumps(written))
 
-    assert load_options(path, env={}) == Options()
+    assert load_options(path, env={}) == Options(options_file=path)
+
+
+def test_without_a_supervisor_home_assistant_is_reached_directly(
+    tmp_path: Path,
+) -> None:
+    options = load_options(
+        tmp_path / "options.json",
+        env={
+            "HA_URL": "https://ha.example.test:8123/",
+            "HA_TOKEN": "long-lived",
+            "FIRMWARE_UPDATES_PANEL": str(tmp_path / "www"),
+        },
+    )
+
+    assert options.standalone
+    assert options.token == "long-lived"
+    assert options.core_websocket_url == "wss://ha.example.test:8123/api/websocket"
+    assert options.panel_dir == tmp_path / "www"
+    assert options.options_file == tmp_path / "options.json"
+
+
+def test_with_a_supervisor_its_token_and_proxy_are_used(tmp_path: Path) -> None:
+    options = load_options(tmp_path / "missing.json", env={"SUPERVISOR_TOKEN": "token"})
+
+    assert not options.standalone
+    assert options.token == "token"
+    assert options.core_websocket_url == "ws://supervisor/core/websocket"
+    assert options.panel_dir is None
+
+
+def test_a_home_assistant_address_without_a_token_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="HA_TOKEN is missing"):
+        load_options(
+            tmp_path / "missing.json", env={"HA_URL": "http://192.0.2.10:8123"}
+        )
+    with pytest.raises(SystemExit, match="HA_URL is missing"):
+        load_options(tmp_path / "missing.json", env={"HA_TOKEN": "long-lived"})

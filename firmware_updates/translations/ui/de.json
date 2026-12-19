@@ -6,7 +6,8 @@
     "up_to_date": "Alles aktuell",
     "window": "Zeitfenster {start}–{end}",
     "always": "Zeitfenster: immer",
-    "offline": "Keine Verbindung zum Add-on"
+    "offline": "Keine Verbindung zum Add-on",
+    "signed_out": "In der Seitenleiste von Home Assistant öffnen, um die Updates zu sehen"
   },
   "section": {
     "running": "Aktiv",

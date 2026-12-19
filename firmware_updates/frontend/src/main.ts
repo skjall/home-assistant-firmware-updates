@@ -1,45 +1,23 @@
 // Entry point: pick language and theme, then show the page.
 //
-// Behind ingress the page runs in an iframe of the Home Assistant frontend on
-// the same origin, so the user's language and dark-mode choice can be read
-// from there. Opened on its own, the browser's preferences apply instead.
+// Home Assistant tells the page the viewer's language and dark-mode choice
+// (see host.ts). Opened on its own, the browser's preferences apply instead.
 
+import { host, onHandOver, reachHost } from "./host";
 import { loadLanguage } from "./i18n";
 import "./components/fu-app";
 
-interface HassLike {
-  language?: string;
-  locale?: { language?: string };
-  themes?: { darkMode?: boolean };
-}
-
-function homeAssistant(): HassLike | undefined {
-  try {
-    const root = window.parent?.document?.querySelector("home-assistant") as
-      | (Element & { hass?: HassLike })
-      | null;
-    return root?.hass;
-  } catch {
-    // A parent on another origin refuses access; that is fine.
-    return undefined;
-  }
-}
-
 function applyTheme(app: HTMLElement): void {
-  const hass = homeAssistant();
-  const dark =
-    hass?.themes?.darkMode ?? window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = host.dark() ?? window.matchMedia("(prefers-color-scheme: dark)").matches;
   app.setAttribute("theme", dark ? "dark" : "light");
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 }
 
 async function start(): Promise<void> {
-  const hass = homeAssistant();
-  const preferred = [
-    hass?.locale?.language,
-    hass?.language,
-    ...navigator.languages,
-  ].filter((code): code is string => Boolean(code));
+  await reachHost();
+  const preferred = [host.language(), ...navigator.languages].filter(
+    (code): code is string => Boolean(code),
+  );
   try {
     await loadLanguage(preferred);
   } catch {
@@ -50,7 +28,8 @@ async function start(): Promise<void> {
   window
     .matchMedia("(prefers-color-scheme: dark)")
     .addEventListener("change", () => applyTheme(app));
-  // Home Assistant does not tell embedded pages about theme switches.
+  onHandOver(() => applyTheme(app));
+  // Home Assistant does not tell ingress pages about theme switches.
   window.setInterval(() => applyTheme(app), 5000);
   document.body.replaceChildren(app);
 }

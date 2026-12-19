@@ -6,7 +6,8 @@
     "up_to_date": "All up to date",
     "window": "Window {start}–{end}",
     "always": "Window: always",
-    "offline": "No connection to the add-on"
+    "offline": "No connection to the add-on",
+    "signed_out": "Open from the Home Assistant sidebar to see the updates"
   },
   "section": {
     "running": "Active",

@@ -6,7 +6,8 @@
     "up_to_date": "Todo al día",
     "window": "Franja {start}–{end}",
     "always": "Franja: siempre",
-    "offline": "Sin conexión con el complemento"
+    "offline": "Sin conexión con el complemento",
+    "signed_out": "Ábrelo desde la barra lateral de Home Assistant para ver las actualizaciones"
   },
   "section": {
     "running": "En curso",

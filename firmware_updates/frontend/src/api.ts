@@ -1,6 +1,8 @@
 // Talks to the add-on. Every URL is relative: behind ingress the page lives
 // under a per-session path prefix that the page cannot know in advance.
 
+import { host } from "./host";
+
 export type Protocol = "zigbee" | "matter";
 
 /** Why a pending update starts now or what it waits for; decided by the add-on. */
@@ -129,8 +131,15 @@ function reloadIfOutdated(served: string | null | undefined): void {
   location.reload();
 }
 
+/** The add-on answered that the viewer is not signed in to Home Assistant. */
+export class SignedOut extends Error {}
+
 async function get<T>(path: string): Promise<T> {
-  const response = await fetch(path, { headers: { Accept: "application/json" } });
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = host.token();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(path, { headers });
+  if (response.status === 401 || response.status === 403) throw new SignedOut(path);
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
   return (await response.json()) as T;
 }

@@ -1,5 +1,7 @@
-"""The ingress page: what the queue is doing, in words for everyone."""
+"""The page: what the queue is doing, in words for everyone."""
 
 from .app import create_app
+from .login import HomeAssistantLogin
+from .panel import write_panel
 
-__all__ = ["create_app"]
+__all__ = ["HomeAssistantLogin", "create_app", "write_panel"]

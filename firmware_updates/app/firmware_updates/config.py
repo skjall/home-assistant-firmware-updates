@@ -1,4 +1,9 @@
-"""The add-on's options, as the Supervisor writes them."""
+"""The add-on's options, as the Supervisor writes them.
+
+Without a Supervisor the add-on runs as a plain container next to Home
+Assistant: HA_URL and HA_TOKEN name the instance and a long-lived access token,
+and the options file is written by hand in the data directory.
+"""
 
 from __future__ import annotations
 
@@ -54,11 +59,32 @@ class Options:
     port: int = 8099
     supervisor_url: str = "http://supervisor"
     supervisor_token: str | None = None
+    #: Set together when no Supervisor is there: Home Assistant's own address
+    #: and a long-lived access token of a user who may read the registries.
+    homeassistant_url: str | None = None
+    homeassistant_token: str | None = None
+    #: Where Home Assistant serves the panel file from, so the page appears in
+    #: its sidebar without ingress; None leaves the file unwritten.
+    panel_dir: Path | None = None
     data_dir: Path = DATA_DIR
+    options_file: Path = OPTIONS_FILE
+
+    @property
+    def standalone(self) -> bool:
+        """True when the add-on runs without a Supervisor."""
+        return self.homeassistant_url is not None
+
+    @property
+    def token(self) -> str | None:
+        """The token the add-on signs in to Home Assistant with."""
+        return self.homeassistant_token if self.standalone else self.supervisor_token
 
     @property
     def core_websocket_url(self) -> str:
-        """Home Assistant's websocket, reached through the Supervisor proxy."""
+        """Home Assistant's websocket: its own, or through the Supervisor proxy."""
+        if self.homeassistant_url is not None:
+            base = self.homeassistant_url.rstrip("/").replace("http", "ws", 1)
+            return f"{base}/api/websocket"
         base = self.supervisor_url.replace("http", "ws", 1)
         return f"{base}/core/websocket"
 
@@ -99,16 +125,33 @@ def load_options(
 ) -> Options:
     """Read the options the Supervisor wrote, plus the token from the environment."""
     environ = os.environ if env is None else env
-    raw: dict[str, Any] = {}
-    if path.exists():
-        raw = json.loads(path.read_text(encoding="utf-8"))
+    url = environ.get("HA_URL") or None
+    token = environ.get("HA_TOKEN") or None
+    if (url is None) != (token is None):
+        # One without the other would quietly fall back to the Supervisor,
+        # which is not there: say which half is missing instead.
+        missing = "HA_TOKEN" if token is None else "HA_URL"
+        raise SystemExit(f"{missing} is missing: HA_URL and HA_TOKEN go together")
+    panel = environ.get("FIRMWARE_UPDATES_PANEL") or None
     defaults = Options()
     return with_settings(
         Options(
             port=int(environ.get("FIRMWARE_UPDATES_PORT", str(defaults.port))),
             supervisor_url=environ.get("SUPERVISOR_URL", defaults.supervisor_url),
             supervisor_token=environ.get("SUPERVISOR_TOKEN"),
+            homeassistant_url=url,
+            homeassistant_token=token,
+            panel_dir=Path(panel) if panel else None,
             data_dir=Path(environ.get("FIRMWARE_UPDATES_DATA", str(DATA_DIR))),
+            options_file=path,
         ),
-        raw,
+        read_settings(path),
     )
+
+
+def read_settings(path: Path) -> dict[str, Any]:
+    """Return the settings in the options file; none when there is no file yet."""
+    if not path.exists():
+        return {}
+    raw: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return raw
