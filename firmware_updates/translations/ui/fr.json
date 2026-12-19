@@ -7,7 +7,7 @@
     "window": "Plage {start}–{end}",
     "always": "Plage : toujours",
     "offline": "Pas de connexion avec le module",
-    "signed_out": "Ouvrez-le depuis la barre latérale de Home Assistant pour voir les mises à jour"
+    "signed_out": "Ouvrir dans Home Assistant"
   },
   "section": {
     "running": "En cours",

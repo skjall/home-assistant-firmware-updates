@@ -7,7 +7,7 @@
     "window": "Window {start}–{end}",
     "always": "Window: always",
     "offline": "No connection to the add-on",
-    "signed_out": "Open from the Home Assistant sidebar to see the updates"
+    "signed_out": "Open in Home Assistant"
   },
   "section": {
     "running": "Active",

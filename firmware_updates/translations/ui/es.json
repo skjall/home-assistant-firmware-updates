@@ -7,7 +7,7 @@
     "window": "Franja {start}–{end}",
     "always": "Franja: siempre",
     "offline": "Sin conexión con el complemento",
-    "signed_out": "Ábrelo desde la barra lateral de Home Assistant para ver las actualizaciones"
+    "signed_out": "Abrir en Home Assistant"
   },
   "section": {
     "running": "En curso",
