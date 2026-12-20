@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.2.1...v0.3.0) (2026-12-19)
+
+
+### Features
+
+* hear Zigbee2MQTT from the broker when MQTT_URL is set ([f552459](https://github.com/skjall/home-assistant-firmware-updates/commit/f552459e4f878f8eb1bd723692b84ea0bc326a0f))
+* run without a Supervisor, next to Home Assistant Container ([1fc4fc1](https://github.com/skjall/home-assistant-firmware-updates/commit/1fc4fc155d755b7352f1ef87beac00e19c4098d8))
+* run without a Supervisor, next to Home Assistant Container ([7f05ca0](https://github.com/skjall/home-assistant-firmware-updates/commit/7f05ca06995fb05b1f2b64441deda64197b3996f))
+
+
+### Bug Fixes
+
+* the image build sees the translations the panel bundles ([ee0242f](https://github.com/skjall/home-assistant-firmware-updates/commit/ee0242fff8e1dc66eb5ae80f82be0fb51ab2f5e0))
+* the signed-out chip fits a phone ([4b7bde2](https://github.com/skjall/home-assistant-firmware-updates/commit/4b7bde27fcec05f6498a6e35e460f75926cc2ab7))
+
 ## [0.2.1](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.2.0...v0.2.1) (2026-12-14)
 
 
