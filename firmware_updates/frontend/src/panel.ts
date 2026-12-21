@@ -54,7 +54,7 @@ class FirmwareUpdatesPanel extends HTMLElement {
     if (this.frame) return;
     const style = document.createElement("style");
     style.textContent = `
-      firmware-updates-panel { display: flex; flex-direction: column; height: 100%; }
+      firmware-updates-panel { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
       firmware-updates-panel .toolbar { display: none; align-items: center; gap: 12px;
         height: var(--header-height, 56px); padding: 0 12px; box-sizing: border-box;
         background: var(--app-header-background-color); color: var(--app-header-text-color);
