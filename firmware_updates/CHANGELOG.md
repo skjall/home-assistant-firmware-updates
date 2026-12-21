@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.3.0...v0.3.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* the sidebar panel fills the height of Home Assistant ([e959c44](https://github.com/skjall/home-assistant-firmware-updates/commit/e959c444835fdda212d394b3f0537c8f8c9a4ff0))
+* the sidebar panel fills the height of Home Assistant ([50373c3](https://github.com/skjall/home-assistant-firmware-updates/commit/50373c3936f506c3e350aa98392040192c8a2ac2))
+
 ## [0.3.0](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.2.1...v0.3.0) (2026-12-19)
 
 
