@@ -5,6 +5,10 @@
 // add-on's own port of the host Home Assistant was opened on, and hands the
 // page what ingress would have given it (see host.ts). The add-on writes the
 // port in when it puts this file where Home Assistant serves it.
+//
+// A page opened over https may not frame plain http. Over https the panel frames
+// the page's https address instead, a reverse proxy in front of the port, named
+// in the panel entry's config as https_url.
 
 import { mdiLockOutline } from "@mdi/js";
 import { hero as de } from "../../translations/ui/de.json";
@@ -29,13 +33,34 @@ interface Hass extends HassLike {
   auth: { data: { access_token: string } };
 }
 
+/** The panel entry as Home Assistant hands it over; its config is the entry's. */
+interface Panel {
+  config?: { https_url?: string } | null;
+}
+
 class FirmwareUpdatesPanel extends HTMLElement {
   private frame?: HTMLIFrameElement;
   private menu?: HTMLElement & { hass?: Hass; narrow?: boolean };
   private current?: Hass;
   private sent = "";
-  // The add-on serves plain http, on the host the viewer reached Home Assistant on.
-  private readonly page = `http://${location.hostname}:${PORT}/`;
+  private entry?: Panel;
+  private built = false;
+  /** Origin of the framed page, the only one the hand-over goes to. */
+  private pageOrigin = "";
+
+  /**
+   * The page's address: plain http on the host the viewer reached Home Assistant
+   * on, or over https the entry's https_url (null without one).
+   */
+  private get page(): string | null {
+    if (location.protocol !== "https:") return `http://${location.hostname}:${PORT}/`;
+    return this.entry?.config?.https_url ?? null;
+  }
+
+  set panel(panel: Panel) {
+    this.entry = panel;
+    this.build();
+  }
 
   set hass(hass: Hass) {
     this.current = hass;
@@ -51,7 +76,13 @@ class FirmwareUpdatesPanel extends HTMLElement {
 
   connectedCallback(): void {
     window.addEventListener("message", this.onMessage);
-    if (this.frame) return;
+    this.build();
+  }
+
+  private build(): void {
+    // The panel entry, which may name the page's address, can arrive after the element is attached
+    if (this.built || !this.isConnected || !this.entry) return;
+    this.built = true;
     const style = document.createElement("style");
     style.textContent = `
       firmware-updates-panel { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
@@ -75,17 +106,19 @@ class FirmwareUpdatesPanel extends HTMLElement {
     const title = document.createElement("div");
     title.textContent = "Firmware Updates";
     toolbar.append(this.menu, title);
-    if (location.protocol === "https:") {
+    const page = this.page;
+    if (!page) {
       // A page opened over https may not frame plain http: the browser would
       // show an empty frame and say why only in its console.
-      console.error(`Firmware Updates: ${this.page} is plain http; Home Assistant is on https.`);
+      console.error("Firmware Updates: no https_url in the panel config; Home Assistant is on https.");
       this.replaceChildren(style, toolbar, this.plainHttp());
       return;
     }
     const frame = document.createElement("iframe");
-    frame.src = this.page;
+    frame.src = page;
     frame.title = "Firmware Updates";
     this.frame = frame;
+    this.pageOrigin = new URL(page).origin;
     this.replaceChildren(style, toolbar, frame);
   }
 
@@ -125,7 +158,7 @@ class FirmwareUpdatesPanel extends HTMLElement {
     const key = JSON.stringify(handOver);
     if (key === this.sent) return;
     this.sent = key;
-    target.postMessage({ type: HANDOFF, ...handOver }, new URL(this.page).origin);
+    target.postMessage({ type: HANDOFF, ...handOver }, this.pageOrigin);
   }
 }
 

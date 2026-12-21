@@ -68,8 +68,17 @@ panel_custom:
 
 The panel shows the page from the add-on's port on the host Home Assistant
 was opened on, and passes the viewer's sign-in to it; only administrators see
-the queue. The page is plain http, so Home Assistant has to be opened over
-http as well.
+the queue. The page is plain http, which a Home Assistant opened over https may
+not frame. For https, put the page behind a reverse proxy with https and name
+its address in the entry:
+
+```yaml
+    config:
+      https_url: https://firmware.example.com/
+```
+
+Without it, a Home Assistant opened over https shows a note to open it over
+http instead.
 
 ## Removal
 
