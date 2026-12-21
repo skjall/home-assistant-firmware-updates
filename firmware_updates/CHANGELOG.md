@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.3.1...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* the sidebar panel works in a Home Assistant opened over https ([db4e8ab](https://github.com/skjall/home-assistant-firmware-updates/commit/db4e8ab8fda3f4e677030e8b665174a391ebfdcc))
+* the sidebar panel works in a Home Assistant opened over https ([65a3ca5](https://github.com/skjall/home-assistant-firmware-updates/commit/65a3ca55f5af5ad983a27e8b8c18e1e3a770065a))
+
 ## [0.3.1](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.3.0...v0.3.1) (2026-12-21)
 
 
