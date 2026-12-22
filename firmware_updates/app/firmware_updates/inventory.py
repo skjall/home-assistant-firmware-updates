@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from typing import Any
 
 from .config import Protocol
@@ -43,6 +44,14 @@ def _moment(raw: Any) -> datetime | None:
     except ValueError:
         return None
 
+
+class Unknown(Enum):
+    """A power sensor without a reading."""
+
+    UNKNOWN = "unknown"
+
+
+UNKNOWN = Unknown.UNKNOWN
 
 #: Units Home Assistant reports power in, as a factor to watts.
 WATTS: dict[str, float] = {"mW": 0.001, "W": 1.0, "kW": 1000.0, "MW": 1_000_000.0}
@@ -215,12 +224,24 @@ class Inventory:
             and not entity.get("disabled_by")
         ]
 
-    def load(self, device_id: str | None) -> float | None:
-        """Return the highest power the device reports, in watts, if it does."""
+    def load(self, device_id: str | None) -> float | Unknown | None:
+        """Return the highest power the device reports, in watts.
+
+        None: the device measures no power. UNKNOWN: it has a power sensor
+        without a reading. A plug that has just come back says its update is
+        pending before it says what it draws; until every sensor reads, nobody
+        can say the appliance behind it is off.
+        """
         if device_id is None:
             return None
-        loads = [w for e in self._parts(device_id) if (w := self._watts(e)) is not None]
-        return max(loads) if loads else None
+        sensors = [e for e in self._parts(device_id) if self._scale(e) is not None]
+        if not sensors:
+            return None
+        loads = [self._watts(e) for e in sensors]
+        known = [w for w in loads if w is not None]
+        if len(known) < len(loads):
+            return UNKNOWN
+        return max(known)
 
     def active(
         self, device_id: str | None, *, switches: bool
@@ -247,20 +268,30 @@ class Inventory:
     def bears_on_use(self, entity_id: str) -> bool:
         """Whether a change of this entity can change whether a device is used."""
         return (
-            entity_id.split(".", 1)[0] in IN_USE or self._watts(entity_id) is not None
+            entity_id.split(".", 1)[0] in IN_USE or self._scale(entity_id) is not None
         )
 
-    def _watts(self, entity_id: str) -> float | None:
-        """Return what a power sensor reads, in watts; None if it is not one."""
+    def _scale(self, entity_id: str) -> float | None:
+        """Return the factor to watts of a power sensor; None if it is not one.
+
+        Home Assistant keeps a sensor's device class and unit while it is
+        unavailable, so a sensor without a reading is still known as one.
+        """
         if not entity_id.startswith("sensor."):
             return None
-        state = self.states.get(entity_id) or {}
-        attributes: Mapping[str, Any] = state.get("attributes") or {}
+        attributes: Mapping[str, Any] = (self.states.get(entity_id) or {}).get(
+            "attributes"
+        ) or {}
         if attributes.get("device_class") != "power":
             return None
-        scale = WATTS.get(str(attributes.get("unit_of_measurement")))
+        return WATTS.get(str(attributes.get("unit_of_measurement")))
+
+    def _watts(self, entity_id: str) -> float | None:
+        """Return what a power sensor reads, in watts; None without a reading."""
+        scale = self._scale(entity_id)
+        if scale is None:
+            return None
         try:
-            value = float(str(state.get("state")))
+            return float(str((self.states.get(entity_id) or {}).get("state"))) * scale
         except ValueError:
             return None
-        return value * scale if scale is not None else None

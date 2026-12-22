@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from firmware_updates.config import Protocol
+from firmware_updates.inventory import UNKNOWN
 
 from .conftest import FakeHome
 
@@ -112,7 +113,9 @@ def test_readings_that_are_not_power_are_not_a_load(home: FakeHome) -> None:
     )
     inventory = home.inventory()
 
-    assert inventory.load(device_id) is None
+    # The power sensor has no reading, so the load is unknown; the energy
+    # sensor's 12.5 kWh is no load at all.
+    assert inventory.load(device_id) is UNKNOWN
     assert not inventory.bears_on_use("sensor.plug_energy")
 
     power(home, device_id, "3", unit="dBm")
@@ -131,3 +134,21 @@ def test_an_update_entity_tells_when_it_last_changed(home: FakeHome) -> None:
         home.states[light]["last_changed"] = unknown
         (target,) = home.inventory().targets()
         assert target.changed is None
+
+
+def test_a_device_with_a_sensor_without_reading_has_an_unknown_load(
+    home: FakeHome,
+) -> None:
+    """Two channels: one is back, the other is not; the load is not known."""
+    plug = home.zigbee("Twin Plug")
+    device_id = home.device_of(plug)
+    power(home, device_id, "0.6")
+    home.entity("sensor.plug_power_2", "mqtt", device_id)
+    home.set(
+        "sensor.plug_power_2",
+        "unavailable",
+        device_class="power",
+        unit_of_measurement="W",
+    )
+
+    assert home.inventory().load(device_id) is UNKNOWN

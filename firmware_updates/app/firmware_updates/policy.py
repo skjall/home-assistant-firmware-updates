@@ -78,6 +78,13 @@ class Load:
 
 
 @dataclass(frozen=True, slots=True)
+class LoadUnknown:
+    """In use until known: the device measures its load, but has no reading."""
+
+    limit: float
+
+
+@dataclass(frozen=True, slots=True)
 class Quiet:
     """In use: the load is down, but not yet for LOAD_QUIET."""
 
@@ -95,7 +102,7 @@ class Active:
 
 
 #: Why a device counts as in use.
-Use = Load | Quiet | Active
+Use = Load | LoadUnknown | Quiet | Active
 
 
 @dataclass(frozen=True, slots=True)

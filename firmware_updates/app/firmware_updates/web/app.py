@@ -173,6 +173,8 @@ def cause(value: policy.Cause | None) -> dict[str, Any] | None:
     match value:
         case policy.Load(watts, limit):
             return {"kind": "load", "watts": watts, "limit": limit}
+        case policy.LoadUnknown(limit):
+            return {"kind": "load_unknown", "limit": limit}
         case policy.Quiet(below_for, free_in, limit):
             return {
                 "kind": "quiet",

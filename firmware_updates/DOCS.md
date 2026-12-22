@@ -27,8 +27,10 @@ you could from the device page, and then tries once more.
    measures its power is in use above the load set below, and free again
    after 15 minutes at or below it, so a pause in a washing programme does
    not count as the end: a plug feeding a running washing machine waits, one
-   in standby does not. Lights, blinds and speakers are in use while on,
-   moving or playing.
+   in standby does not. A device whose power is not known yet, such as a plug
+   that has just come back, counts as in use until it has stayed at or below
+   the load for those 15 minutes. Lights, blinds and speakers are in use while
+   on, moving or playing.
 4. If an update does not finish, the device is tried again later: after 15
    minutes, then after 1, 4 and 16 hours. After five attempts it stops and
    waits until its manufacturer offers newer firmware.

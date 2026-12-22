@@ -591,3 +591,29 @@ async def test_options_saved_later_decide_the_next_step(
 
     assert home.installs == []
     assert light in queue.store.records
+
+
+async def test_a_plug_whose_power_is_not_known_yet_waits(
+    home: FakeHome, queue: Queue
+) -> None:
+    """A plug back after an outage offers its update before it reports power."""
+    plug = laundry(home)
+    home.set(
+        "sensor.laundry_plug_power",
+        "unavailable",
+        device_class="power",
+        unit_of_measurement="W",
+    )
+    queue.clock.advance(hours=2)
+
+    await queue.step()
+    assert home.installs == []
+
+    draw(home, "0.6")
+    queue.clock.advance(minutes=10)
+    await queue.step()
+    assert home.installs == []
+
+    queue.clock.advance(seconds=policy.LOAD_QUIET.total_seconds())
+    await queue.step()
+    assert home.installs == [plug]
