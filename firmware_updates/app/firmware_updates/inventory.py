@@ -244,23 +244,43 @@ class Inventory:
                 return domain, str(state["state"])
         return None
 
+    def measures_load(self, device_id: str | None) -> bool:
+        """Whether the device has a power sensor, whether or not it reads now.
+
+        A plug that has just come back reports its update before its power;
+        until the power is known, nobody can say the appliance behind it is off.
+        """
+        if device_id is None:
+            return False
+        return any(self._scale(e) is not None for e in self._parts(device_id))
+
     def bears_on_use(self, entity_id: str) -> bool:
         """Whether a change of this entity can change whether a device is used."""
         return (
-            entity_id.split(".", 1)[0] in IN_USE or self._watts(entity_id) is not None
+            entity_id.split(".", 1)[0] in IN_USE or self._scale(entity_id) is not None
         )
 
-    def _watts(self, entity_id: str) -> float | None:
-        """Return what a power sensor reads, in watts; None if it is not one."""
+    def _scale(self, entity_id: str) -> float | None:
+        """Return the factor to watts of a power sensor; None if it is not one.
+
+        Home Assistant keeps a sensor's device class and unit while it is
+        unavailable, so a sensor without a reading is still known as one.
+        """
         if not entity_id.startswith("sensor."):
             return None
-        state = self.states.get(entity_id) or {}
-        attributes: Mapping[str, Any] = state.get("attributes") or {}
+        attributes: Mapping[str, Any] = (self.states.get(entity_id) or {}).get(
+            "attributes"
+        ) or {}
         if attributes.get("device_class") != "power":
             return None
-        scale = WATTS.get(str(attributes.get("unit_of_measurement")))
+        return WATTS.get(str(attributes.get("unit_of_measurement")))
+
+    def _watts(self, entity_id: str) -> float | None:
+        """Return what a power sensor reads, in watts; None without a reading."""
+        scale = self._scale(entity_id)
+        if scale is None:
+            return None
         try:
-            value = float(str(state.get("state")))
+            return float(str((self.states.get(entity_id) or {}).get("state"))) * scale
         except ValueError:
             return None
-        return value * scale if scale is not None else None

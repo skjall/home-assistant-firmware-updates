@@ -77,6 +77,7 @@
   },
   "cause": {
     "load": "{watts} W (limit {limit} W)",
+    "load_unknown": "power unknown (limit {limit} W)",
     "quiet": "below {limit} W for {below} min",
     "free_in": "free in {minutes} min",
     "state": {

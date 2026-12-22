@@ -98,9 +98,18 @@ class Engine:
 
         A device that measures its load is free only once the load stayed at
         or below the limit for a while; until a reading is seen above it,
-        the add-on's start counts as the last time it was.
+        the add-on's start counts as the last time it was. A load that is not
+        known counts as above the limit: a plug that has just come back says
+        its update is pending before it says what it draws.
         """
         load = self.inventory.load(device_id)
+        if (
+            load is None
+            and device_id is not None
+            and self.inventory.measures_load(device_id)
+        ):
+            self._loaded_at[device_id] = now
+            return policy.LoadUnknown(self.options.in_use_load)
         if load is None or device_id is None:
             active = self.inventory.active(device_id, switches=True)
             return policy.Active(*active) if active else None

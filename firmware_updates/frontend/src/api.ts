@@ -47,6 +47,8 @@ export interface Failure {
 export type Cause =
   /** Draws more than the limit right now. */
   | { kind: "load"; watts: number; limit: number }
+  /** Measures its load, but has no reading yet: counts as above the limit. */
+  | { kind: "load_unknown"; limit: number }
   /** At or below the limit, but not yet for long enough. */
   | { kind: "quiet"; below_for_s: number; free_in_s: number; limit: number }
   /** One of its entities is in a state of use: a light on, a cover moving. */

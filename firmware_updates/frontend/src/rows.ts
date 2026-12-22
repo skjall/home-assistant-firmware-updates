@@ -97,6 +97,8 @@ function facts(cause: Cause | null): Fact[] {
   switch (cause.kind) {
     case "load":
       return [{ text: t("cause.load", { watts: cause.watts, limit: cause.limit }) }];
+    case "load_unknown":
+      return [{ text: t("cause.load_unknown", { limit: cause.limit }) }];
     case "quiet":
       return [
         {
