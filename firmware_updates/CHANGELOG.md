@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.4.0...v0.4.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* a device whose power is not known yet counts as in use ([c3c329b](https://github.com/skjall/home-assistant-firmware-updates/commit/c3c329b6e17817629cb7aed4e3f76290d51565a0))
+* a device whose power is not known yet counts as in use ([10334b4](https://github.com/skjall/home-assistant-firmware-updates/commit/10334b4f22f21bb87f0cbea3e6c062a26b55b535))
+
 ## [0.4.0](https://github.com/skjall/home-assistant-firmware-updates/compare/v0.3.1...v0.4.0) (2026-12-21)
 
 
