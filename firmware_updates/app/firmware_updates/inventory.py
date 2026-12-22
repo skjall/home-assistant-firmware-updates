@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from typing import Any
 
 from .config import Protocol
@@ -43,6 +44,14 @@ def _moment(raw: Any) -> datetime | None:
     except ValueError:
         return None
 
+
+class Unknown(Enum):
+    """A power sensor without a reading."""
+
+    UNKNOWN = "unknown"
+
+
+UNKNOWN = Unknown.UNKNOWN
 
 #: Units Home Assistant reports power in, as a factor to watts.
 WATTS: dict[str, float] = {"mW": 0.001, "W": 1.0, "kW": 1000.0, "MW": 1_000_000.0}
@@ -215,12 +224,24 @@ class Inventory:
             and not entity.get("disabled_by")
         ]
 
-    def load(self, device_id: str | None) -> float | None:
-        """Return the highest power the device reports, in watts, if it does."""
+    def load(self, device_id: str | None) -> float | Unknown | None:
+        """Return the highest power the device reports, in watts.
+
+        None: the device measures no power. UNKNOWN: it has a power sensor
+        without a reading. A plug that has just come back says its update is
+        pending before it says what it draws; until every sensor reads, nobody
+        can say the appliance behind it is off.
+        """
         if device_id is None:
             return None
-        loads = [w for e in self._parts(device_id) if (w := self._watts(e)) is not None]
-        return max(loads) if loads else None
+        sensors = [e for e in self._parts(device_id) if self._scale(e) is not None]
+        if not sensors:
+            return None
+        loads = [self._watts(e) for e in sensors]
+        known = [w for w in loads if w is not None]
+        if len(known) < len(loads):
+            return UNKNOWN
+        return max(known)
 
     def active(
         self, device_id: str | None, *, switches: bool
@@ -243,16 +264,6 @@ class Inventory:
             if state is not None and state.get("state") in busy:
                 return domain, str(state["state"])
         return None
-
-    def measures_load(self, device_id: str | None) -> bool:
-        """Whether the device has a power sensor, whether or not it reads now.
-
-        A plug that has just come back reports its update before its power;
-        until the power is known, nobody can say the appliance behind it is off.
-        """
-        if device_id is None:
-            return False
-        return any(self._scale(e) is not None for e in self._parts(device_id))
 
     def bears_on_use(self, entity_id: str) -> bool:
         """Whether a change of this entity can change whether a device is used."""

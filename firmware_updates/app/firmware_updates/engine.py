@@ -18,7 +18,7 @@ from typing import Any, Protocol
 from . import policy
 from .config import Options
 from .homeassistant import ConnectionLost, Refused
-from .inventory import Inventory, Target
+from .inventory import UNKNOWN, Inventory, Target
 from .protocols import NETWORKS
 from .store import Event, Outcome, Record, Store
 
@@ -103,12 +103,9 @@ class Engine:
         its update is pending before it says what it draws.
         """
         load = self.inventory.load(device_id)
-        if (
-            load is None
-            and device_id is not None
-            and self.inventory.measures_load(device_id)
-        ):
-            self._loaded_at[device_id] = now
+        if load is UNKNOWN:
+            if device_id is not None:
+                self._loaded_at[device_id] = now
             return policy.LoadUnknown(self.options.in_use_load)
         if load is None or device_id is None:
             active = self.inventory.active(device_id, switches=True)
